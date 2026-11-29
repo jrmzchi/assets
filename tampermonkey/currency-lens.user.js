@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Currency Lens – TWD
 // @namespace    https://github.com/jrmzchi
-// @version      2.0.0
+// @version      2.0.1
 // @description  外幣換算台幣，依原始網頁排版自然顯示
 // @match        http://*/*
 // @match        https://*/*
@@ -69,7 +69,7 @@ function patch(el,key,val){let m=changes.get(el);if(!m){m=new Map();changes.set(
 function restore(){for(const [el,m] of changes)for(const [k,[v,p]] of m){if(v)el.style.setProperty(k,v,p);else el.style.removeProperty(k);}changes.clear();}
 function priceOnly(el){
  const copy=el.cloneNode(true);copy.querySelectorAll('[data-currency-lens]').forEach(n=>n.remove());
- const raw=copy.textContent.trim();if(!raw||raw.length>100)return false;
+ const raw=copy.textContent.trim().replace(/\s*([.,])\s*(?=\d)/g,'$1').replace(/(\d)(?=[$€£¥])/g,'$1 ');if(!raw||raw.length>100)return false;
  re.lastIndex=0;const rest=raw.replace(re,'').replace(/[\s()/–—-]/g,'');re.lastIndex=0;
  return !rest;
 }
@@ -78,7 +78,7 @@ function groupFor(e){
  while(g&&!g.contains(end))g=g.parentElement;
  if(!g)return null;
  while(g.parentElement&&g.parentElement!==document.body&&!g.parentElement.dataset.currencyLensWrapper&&priceOnly(g.parentElement)&&!g.parentElement.matches('a,button,td,li'))g=g.parentElement;
- return priceOnly(g)?g:null;
+ if(priceOnly(g))return g; return null;
 }
 function darkBackground(el){
  for(let p=el;p;p=p.parentElement){const st=getComputedStyle(p);if(st.backgroundImage!=='none')return false;
@@ -110,7 +110,7 @@ function render(){
  }else g.append(t);
  inline.set(e.n,t);
  for(const a of ancestors){const q=a.q,cs=getComputedStyle(q);if(q.scrollHeight>q.clientHeight+2&&q.scrollHeight-a.sh>2&&/hidden|clip/.test(cs.overflowY)){patch(q,'height','auto');patch(q,'min-height',a.h+'px');patch(q,'max-height','none');}}
- if(ancestors.some(a=>a.q.scrollWidth>a.q.clientWidth+3&&a.q.scrollWidth-a.sw>3)){removeLabel(t);inline.delete(e.n);}
+ if(ancestors.some(a=>a.q.clientWidth>0&&a.q.scrollWidth>a.q.clientWidth+3&&a.q.scrollWidth-a.sw>3)){removeLabel(t);inline.delete(e.n);}
  }
 }
 function removeLabel(t){const w=t.parentElement;if(w?.dataset.currencyLensWrapper){const g=w.firstElementChild;if(g&&g!==t)w.before(g);w.remove();}else t.remove();}
