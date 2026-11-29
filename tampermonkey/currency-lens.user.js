@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Currency Lens – TWD
 // @namespace    https://github.com/jrmzchi
-// @version      1.0.2
+// @version      1.0.3
 // @description  外幣換算台幣，不改動原始網頁排版
 // @match        http://*/*
 // @match        https://*/*
@@ -53,6 +53,7 @@ function refresh(force=false){
  cache={rates:d.rates,saved:Date.now(),updated:d.time_last_update_utc};set('rates',cache);schedule();}catch(e){}
  }});
 }
+function struck(p){for(let q=p;q&&q!==document.body;q=q.parentElement){if(q.matches('del,s,strike')||getComputedStyle(q).textDecorationLine.includes('line-through'))return true;}return false;}
 function scan(){
  if(!walker){entries=[];walker=document.createTreeWalker(document.body||document.documentElement,NodeFilter.SHOW_TEXT,{acceptNode(n){
  const p=n.parentElement;
@@ -61,7 +62,7 @@ function scan(){
  let n,count=0;
  while(count++<1500&&(n=walker.nextNode())){
  re.lastIndex=0;let m;
- while((m=re.exec(n.data))){const c=currency(m[1]||m[4]),v=number(m[2]||m[3]);if(c&&c!=='TWD'&&Number.isFinite(v))entries.push({n,start:m.index,end:m.index+m[0].length,c,v});}
+ while((m=re.exec(n.data))){const c=currency(m[1]||m[4]),v=number(m[2]||m[3]);if(c&&c!=='TWD'&&Number.isFinite(v)&&!struck(n.parentElement))entries.push({n,start:m.index,end:m.index+m[0].length,c,v});}
  }
  if(n){requestAnimationFrame(()=>{if(walker)scan();});}else{walker=null;dirty=false;schedule();}
 }
@@ -75,15 +76,15 @@ function render(){
  const p=e.n.parentElement,style=getComputedStyle(p);if(style.visibility!=='visible'||style.display==='none')continue;
  const t=label(e,r,r.right+4,r.top);const w=t.offsetWidth,h=t.offsetHeight;
  let ok=false;
- for(const [x,y] of [[r.right+4,r.top],[r.left-w-4,r.top]]){
+ for(const [x,y] of [[r.right+4,r.top],[r.left-w-4,r.top],[r.right-w,r.bottom+2],[r.right-w,r.top-h-2]]){
  if(x<0||x+w>innerWidth||y<0||y+h>innerHeight)continue;
  const points=[[x+1,y+1],[x+w/2,y+h/2],[x+w-1,y+h-1]];
  // Conservative: only use space inside the original text element, outside all its text rectangles.
- const block=p.closest('td,li,p,div,section,article')||p; const pr=block.getBoundingClientRect();if(x<pr.left||x+w>pr.right||y<pr.top||y+h>pr.bottom)continue;
+ const block=p.closest('td,li,div,section,article')||p; const pr=block.getBoundingClientRect();if(x<pr.left||x+w>pr.right||y<pr.top||y+h>pr.bottom)continue;
  const range=document.createRange();range.selectNodeContents(block);
  const overlaps=b=>x<b.right&&x+w>b.left&&y<b.bottom&&y+h>b.top;
- if([...range.getClientRects()].some(overlaps)||used.some(overlaps))continue;
- if(points.some(([a,b])=>!([p,block].includes(document.elementFromPoint(a,b)))))continue;
+ const tw=document.createTreeWalker(block,NodeFilter.SHOW_TEXT);let tn,collision=false;while((tn=tw.nextNode())){if(!tn.data.trim())continue;const tr=document.createRange();tr.selectNodeContents(tn);if([...tr.getClientRects()].some(overlaps)){collision=true;break;}}if(collision||used.some(overlaps))continue;
+ if(points.some(([a,b])=>{const hit=document.elementFromPoint(a,b);return !hit||!block.contains(hit)||!!hit.closest('button,input,select,textarea,a');}))continue;
  t.style.left=x+'px';t.style.top=y+'px';used.push({left:x,right:x+w,top:y,bottom:y+h});ok=true;break;
  }
  if(!ok)t.remove();if(used.length>=150)break;
