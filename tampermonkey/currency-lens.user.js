@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Currency Lens – TWD
 // @namespace    https://github.com/jrmzchi
-// @version      2.2.5
+// @version      2.2.6
 // @description  外幣換算台幣，依原始網頁排版自然顯示
 // @match        http://*/*
 // @match        https://*/*
@@ -21,11 +21,11 @@
 
 const diagnostics={errors:[],state:'starting'};
 function report(){
- let data={version:'2.2.5',page:location.origin+location.pathname,browser:navigator.userAgent,viewport:[innerWidth,innerHeight],state:diagnostics.state,errors:diagnostics.errors};
+ let data={version:'2.2.6',page:location.origin+location.pathname,browser:navigator.userAgent,viewport:[innerWidth,innerHeight],state:diagnostics.state,errors:diagnostics.errors};
  try{Object.assign(data,{position:cfg.position||'auto',enabled:cfg.enabled,rateDate:cache?.updated,detected:entries.length,labels:inline.size});}catch(e){data.detailError=String(e);}
  try{const rows=[];const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())&&rows.length<100){const p=n.parentElement;if(!p||p.closest('script,style,noscript,textarea,input,[contenteditable],[data-currency-lens],svg'))continue;const m=n.data.match(/(?:[$€£¥]\s*\d[\d.,]*|\d[\d.,]*\s*(?:€|USD|EUR|GBP|JPY))/g);if(!m||!p.getClientRects().length)continue;const el=p.closest('a,button,[role="button"]')||p;const describe=q=>({tag:q.tagName,classes:(q.getAttribute('class')||'').slice(0,160),display:getComputedStyle(q).display,decoration:getComputedStyle(q).textDecorationLine,width:q.clientWidth,height:q.clientHeight});rows.push({prices:m,element:describe(el),parent:el.parentElement?describe(el.parentElement):null});}data.layout=[...inline.values()].map(t=>t._lensLayout).filter(Boolean);data.prices=rows;data.controls=[...document.querySelectorAll('button,a,label,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],[data-price]')].filter(q=>q.getClientRects().length).map(q=>({tag:q.tagName,classes:q.className?.toString().slice(0,120),text:(q instanceof HTMLInputElement?q.value:q.textContent.trim()).slice(0,80),before:getComputedStyle(q,'::before').content,after:getComputedStyle(q,'::after').content,price:q.getAttribute('data-price')})).filter(q=>/[€$£¥]|\d/.test([q.text,q.before,q.after,q.price].join(' '))).slice(0,150);}catch(e){data.scanError=String(e);}
  const t=JSON.stringify(data,null,2);
- const toast=document.createElement('span');toast.dataset.currencyLens='1';toast.style.cssText='position:fixed;bottom:120px;left:50%;transform:translateX(-50%);background:#343a40;color:white;padding:8px 14px;border-radius:8px;z-index:2147483647;font:14px system-ui;pointer-events:none';const notify=msg=>{toast.textContent=msg;document.body.append(toast);setTimeout(()=>toast.remove(),1500);};try{if(typeof GM_setClipboard==='function'){GM_setClipboard(t,'text');notify('已複製');}else navigator.clipboard.writeText(t).then(()=>notify('已複製'),()=>notify('複製失敗'));}catch(e){notify('複製失敗');}
+ const toast=document.createElement('span');toast.dataset.currencyLens='1';toast.style.cssText='position:fixed;bottom:120px;left:50%;transform:translateX(-50%);background:#343a40;color:white;padding:8px 14px;border-radius:8px;z-index:2147483647;font:14px system-ui;pointer-events:none';const notify=msg=>{toast.textContent=msg;document.body.append(toast);setTimeout(()=>toast.remove(),1500);};const fallback=()=>{const area=document.createElement('textarea');area.dataset.currencyLens='1';area.value=t;area.readOnly=true;area.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;font-size:16px;';document.body.append(area);const active=document.activeElement;let ok=false;try{area.focus({preventScroll:true});area.select();area.setSelectionRange(0,t.length);ok=document.execCommand('copy');}catch(e){recordError(e);}finally{area.remove();try{active?.focus({preventScroll:true});}catch{}}return ok;};try{if(navigator.clipboard?.writeText){navigator.clipboard.writeText(t).then(()=>notify('已複製'),()=>notify(fallback()?'已複製':'複製失敗，請再試一次'));}else notify(fallback()?'已複製':'複製失敗');}catch(e){notify(fallback()?'已複製':'複製失敗');}
 }
 GM_registerMenuCommand('產生診斷報告',report);
 function recordError(e){diagnostics.errors.push(String(e));if(diagnostics.errors.length>10)diagnostics.errors.shift();}
