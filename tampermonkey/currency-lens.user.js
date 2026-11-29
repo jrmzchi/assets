@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Currency Lens – TWD
 // @namespace    https://github.com/jrmzchi
-// @version      2.0.1
+// @version      2.1.0
 // @description  外幣換算台幣，依原始網頁排版自然顯示
 // @match        http://*/*
 // @match        https://*/*
@@ -78,7 +78,7 @@ function groupFor(e){
  while(g&&!g.contains(end))g=g.parentElement;
  if(!g)return null;
  while(g.parentElement&&g.parentElement!==document.body&&!g.parentElement.dataset.currencyLensWrapper&&priceOnly(g.parentElement)&&!g.parentElement.matches('a,button,td,li'))g=g.parentElement;
- if(priceOnly(g))return g; return null;
+ return priceOnly(g)?g:null;
 }
 function darkBackground(el){
  for(let p=el;p;p=p.parentElement){const st=getComputedStyle(p);if(st.backgroundImage!=='none')return false;
@@ -95,7 +95,7 @@ function render(){
  const v=value(e),p=e.n.parentElement;if(!v||!p||p.closest('a,button,input,select,textarea,[contenteditable]'))continue;
  const r=rect(e);if(!r||r.width<=0||r.height<=0)continue;
  let t=inline.get(e.n);if(t?.isConnected){if(t.firstElementChild.textContent!==v)t.firstElementChild.textContent=v;continue;}
- const g=groupFor(e);if(!g||groups.has(g))continue;groups.add(g);
+ const detected=groupFor(e);const g=detected||p;if(groups.has(g))continue;groups.add(g);
  const st=getComputedStyle(g),parent=g.parentElement;if(!parent)continue;
  const dark=darkBackground(g),fs=Math.max(11,Math.min(14,parseFloat(getComputedStyle(p).fontSize)*.65));
  t=document.createElement('span');t.dataset.currencyLens='1';
@@ -105,12 +105,14 @@ function render(){
  t.append(b);
  const ancestors=[];for(let q=g;q&&q!==document.body&&ancestors.length<8;q=q.parentElement)ancestors.push({q,h:q.clientHeight,w:q.clientWidth,sh:q.scrollHeight,sw:q.scrollWidth});
  // Keep the complete price group intact; use a sibling for flex/grid groups.
- if(/flex|grid/.test(st.display)||st.display.startsWith('inline')){
+ const position=cfg.position||'auto'; const side=position==='left'||position==='right'||(position==='auto'&&!detected);
+ if(side){t.style.setProperty('display','inline-block','important');t.style.setProperty('margin','0 4px','important');if(position==='left')g.before(t);else g.after(t);}
+ else if(/flex|grid/.test(st.display)||st.display.startsWith('inline')){
  const wrap=document.createElement('span');wrap.dataset.currencyLensWrapper='1';wrap.style.cssText='display:inline-flex;flex-direction:column;align-items:inherit;max-width:100%;vertical-align:middle;';g.before(wrap);wrap.append(g,t);
  }else g.append(t);
  inline.set(e.n,t);
  for(const a of ancestors){const q=a.q,cs=getComputedStyle(q);if(q.scrollHeight>q.clientHeight+2&&q.scrollHeight-a.sh>2&&/hidden|clip/.test(cs.overflowY)){patch(q,'height','auto');patch(q,'min-height',a.h+'px');patch(q,'max-height','none');}}
- if(ancestors.some(a=>a.q.clientWidth>0&&a.q.scrollWidth>a.q.clientWidth+3&&a.q.scrollWidth-a.sw>3)){removeLabel(t);inline.delete(e.n);}
+ if(ancestors.some(a=>a.q.clientWidth>0&&a.q.scrollWidth>a.q.clientWidth+3&&a.q.scrollWidth-a.sw>3)){removeLabel(t);inline.delete(e.n);if(position==='auto'&&!side){t.style.setProperty('display','inline-block','important');t.style.setProperty('margin','0 4px','important');g.after(t);if(ancestors.some(a=>a.q.clientWidth>0&&a.q.scrollWidth>a.q.clientWidth+3&&a.q.scrollWidth-a.sw>3)){t.remove();g.before(t);}if(ancestors.some(a=>a.q.clientWidth>0&&a.q.scrollWidth>a.q.clientWidth+3&&a.q.scrollWidth-a.sw>3))t.remove();else inline.set(e.n,t);}}
  }
 }
 function removeLabel(t){const w=t.parentElement;if(w?.dataset.currencyLensWrapper){const g=w.firstElementChild;if(g&&g!==t)w.before(g);w.remove();}else t.remove();}
@@ -119,6 +121,7 @@ let timer;
 new MutationObserver(records=>{if(records.every(r=>r.target.parentElement?.closest('[data-currency-lens]')||r.target.closest?.('[data-currency-lens]')||(r.type==='childList'&&[...r.addedNodes,...r.removedNodes].every(n=>n.nodeType===1&&n.matches('[data-currency-lens]')))))return;clearTimeout(timer);timer=setTimeout(()=>{walker=null;dirty=true;schedule();},250);}).observe(document.body||document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden']});
 addEventListener('scroll',schedule,{passive:true,capture:true});addEventListener('resize',schedule,{passive:true});
 function save(){for(const t of inline.values())removeLabel(t);inline.clear();restore();set('settings',cfg);dirty=true;walker=null;schedule();}
+GM_registerMenuCommand('顯示位置 Auto / Bottom / Right / Left',()=>{const v=prompt('auto / bottom / right / left',cfg.position||'auto');if(v&&['auto','bottom','right','left'].includes(v.toLowerCase().trim())){cfg.position=v.toLowerCase().trim();save();}});
 GM_registerMenuCommand('開關換算',()=>{cfg.enabled=!cfg.enabled;save();});
 GM_registerMenuCommand('切換 NT$ 前綴',()=>{cfg.mode=cfg.mode==='minimal'?'auto':'minimal';save();});
 GM_registerMenuCommand('設定本站貨幣（USD / JPY 等）',()=>{const c=prompt('本站貨幣代碼，留空清除',cfg.sites[location.hostname]||'');if(c===null)return;if(!c.trim())delete cfg.sites[location.hostname];else if(codes.includes(c.trim().toUpperCase()))cfg.sites[location.hostname]=c.trim().toUpperCase();save();});
