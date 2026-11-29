@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Currency Lens – TWD
 // @namespace    https://github.com/jrmzchi
-// @version      1.0.4
+// @version      1.0.5
 // @description  外幣換算台幣，不改動原始網頁排版
 // @match        http://*/*
 // @match        https://*/*
@@ -104,7 +104,7 @@ let tip;
 function showAt(x,y){if(!cfg.enabled||cfg.blocked.includes(location.hostname))return;tip?.remove();for(const e of entries){const r=rect(e);if(r&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom&&value(e)){tip=label(e,r,Math.max(0,Math.min(r.left,innerWidth-110)),Math.max(0,r.top-20));break;}}}
 addEventListener('pointerup',e=>showAt(e.clientX,e.clientY),{passive:true});
 let hoverTimer;addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;clearTimeout(hoverTimer);hoverTimer=setTimeout(()=>showAt(e.clientX,e.clientY),350);},{passive:true});
-function save(){for(const t of inline.values())t.remove();inline.clear();set('settings',cfg);}dirty=true;walker=null;schedule();}
+function save(){for(const t of inline.values())t.remove();inline.clear();set('settings',cfg);dirty=true;walker=null;schedule();}
 GM_registerMenuCommand('開關換算',()=>{cfg.enabled=!cfg.enabled;save();});
 GM_registerMenuCommand('切換顯示模式',()=>{cfg.mode=({auto:'hover',hover:'minimal',minimal:'auto'})[cfg.mode]||'auto';save();});
 GM_registerMenuCommand('設定本站貨幣（USD / JPY 等）',()=>{const c=prompt('本站貨幣代碼，留空清除',cfg.sites[location.hostname]||'');if(c===null)return;if(!c.trim())delete cfg.sites[location.hostname];else if(codes.includes(c.trim().toUpperCase()))cfg.sites[location.hostname]=c.trim().toUpperCase();save();});
