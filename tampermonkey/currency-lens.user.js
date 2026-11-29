@@ -1,13 +1,12 @@
 // ==UserScript==
 // @name         Currency Lens – TWD
 // @namespace    https://github.com/jrmzchi
-// @version      2.2.0
+// @version      2.2.1
 // @description  外幣換算台幣，依原始網頁排版自然顯示
 // @match        http://*/*
 // @match        https://*/*
 // @noframes
 // @run-at       document-idle
-// @grant        GM_setClipboard
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
@@ -18,6 +17,21 @@
 // ==/UserScript==
 (function(){
 'use strict';
+
+const diagnostics={errors:[],state:'starting'};
+function report(){
+ let data={version:'2.2.1',page:location.origin+location.pathname,browser:navigator.userAgent,viewport:[innerWidth,innerHeight],state:diagnostics.state,errors:diagnostics.errors};
+ try{Object.assign(data,{position:cfg.position||'auto',enabled:cfg.enabled,rateDate:cache?.updated,detected:entries.length,labels:inline.size});}catch(e){data.detailError=String(e);}
+ try{const rows=[];const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())&&rows.length<100){const p=n.parentElement;if(!p||p.closest('script,style,noscript,textarea,input,[contenteditable],[data-currency-lens],svg'))continue;const m=n.data.match(/(?:[$€£¥]\s*\d[\d.,]*|\d[\d.,]*\s*(?:€|USD|EUR|GBP|JPY))/g);if(!m||!p.getClientRects().length)continue;const el=p.closest('a,button,[role="button"]')||p;const describe=q=>({tag:q.tagName,classes:(q.getAttribute('class')||'').slice(0,160),display:getComputedStyle(q).display,decoration:getComputedStyle(q).textDecorationLine,width:q.clientWidth,height:q.clientHeight});rows.push({prices:m,element:describe(el),parent:el.parentElement?describe(el.parentElement):null});}data.prices=rows;}catch(e){data.scanError=String(e);}
+ const t=JSON.stringify(data,null,2);
+ const panel=document.createElement('div');panel.style.cssText='position:fixed;inset:8%;z-index:2147483647;background:white;color:black;padding:12px;display:flex;flex-direction:column;gap:8px;border:1px solid gray;';
+ const area=document.createElement('textarea');area.value=t;area.readOnly=true;area.style.cssText='flex:1;min-height:0;width:100%;font:12px monospace;color:black;background:white;';
+ const copy=document.createElement('button');copy.textContent='複製報告';copy.onclick=async()=>{area.focus();area.select();try{await navigator.clipboard.writeText(t);copy.textContent='已複製';}catch{try{if(document.execCommand('copy'))copy.textContent='已複製';else copy.textContent='請長按手動複製';}catch{copy.textContent='請長按手動複製';}}};
+ const close=document.createElement('button');close.textContent='關閉';close.onclick=()=>panel.remove();panel.append(area,copy,close);document.body.append(panel);
+}
+GM_registerMenuCommand('產生診斷報告',report);
+function recordError(e){diagnostics.errors.push(String(e));if(diagnostics.errors.length>10)diagnostics.errors.shift();}
+
 const get=(k,d)=>GM_getValue(k,d), set=(k,v)=>GM_setValue(k,v);
 let cfg=get('settings',{enabled:true,mode:'auto',fee:0,sites:{},blocked:[]});if(cfg.mode==='hover')cfg.mode='auto';
 const inline=new Map();
@@ -50,19 +64,11 @@ function refresh(force=false){
  cache={rates:d.rates,saved:Date.now(),updated:d.time_last_update_utc};set('rates',cache);schedule();}catch(e){}
  }});
 }
-function customStrike(q){
- if(/(?:^|[-_\s])(old[-_]?price|original[-_]?price|regular[-_]?price|strikethrough|strikeout|crossed[-_]?out)(?:$|[-_\s])/i.test(q.getAttribute('class')||''))return true;
- const saved=re.lastIndex;const only=priceOnly(q);re.lastIndex=saved;if(!only)return false;
- for(const pseudo of ['::before','::after']){const st=getComputedStyle(q,pseudo);if(st.content==='none'||st.content==='normal')continue;
- const w=parseFloat(st.width),h=parseFloat(st.height);
- if(st.position==='absolute'&&w>=q.getBoundingClientRect().width*.65&&h<=4&&h>=0&&st.transform!=='none'&&(st.backgroundColor!=='rgba(0, 0, 0, 0)'||parseFloat(st.borderTopWidth)>0))return true;
- }return false;
-}
-function struck(p){for(let q=p;q&&q!==document.body;q=q.parentElement){if(q.matches('del,s,strike')||getComputedStyle(q).textDecorationLine.includes('line-through')||customStrike(q))return true;}return false;}
+function struck(p){for(let q=p;q&&q!==document.body;q=q.parentElement){if(q.matches('del,s,strike')||getComputedStyle(q).textDecorationLine.includes('line-through'))return true;}return false;}
 function scan(){
  if(!walker){entries=[];walker=document.createTreeWalker(document.body||document.documentElement,NodeFilter.SHOW_TEXT,{acceptNode(n){
  const p=n.parentElement;
- return !p||!n.data.trim()||p.closest('[data-currency-lens],script,style,noscript,textarea,input,select,option,[contenteditable]:not([contenteditable="false"]),svg,canvas,pre,code,[hidden],[aria-hidden="true"]')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;
+ return !p||!n.data.trim()||p.closest('[data-currency-lens],script,style,noscript,textarea,input,select,option,button,[contenteditable]:not([contenteditable="false"]),svg,canvas,pre,code,[hidden],[aria-hidden="true"]')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;
  }});}
  let n,count=0;
  while(count++<1500&&(n=walker.nextNode())){
@@ -101,11 +107,10 @@ function render(){
  for(const [n,t] of inline){if(!n.isConnected||!entries.some(e=>e.n===n)){removeLabel(t);inline.delete(n);}}
  const groups=new Set();
  for(const e of entries){
- const v=value(e),p=e.n.parentElement;if(!v||!p||p.closest('input,select,textarea,[contenteditable]'))continue;
- const control=p.closest('a,button,[role="button"]');if(control&&!priceOnly(control))continue;
+ const v=value(e),p=e.n.parentElement;if(!v||!p||p.closest('a,button,input,select,textarea,[contenteditable]'))continue;
  const r=rect(e);if(!r||r.width<=0||r.height<=0)continue;
  let t=inline.get(e.n);if(t?.isConnected){if(t.firstElementChild.textContent!==v)t.firstElementChild.textContent=v;continue;}
- const detected=control||groupFor(e);let g=detected||p;
+ const detected=groupFor(e);let g=detected||p;
 // For mixed price/description containers, locate the first line break after the price.
 let boundary=null;
 if(!detected){
@@ -129,24 +134,18 @@ if(!detected){
  const ancestors=[];for(let q=g;q&&q!==document.body&&ancestors.length<8;q=q.parentElement)ancestors.push({q,h:q.clientHeight,w:q.clientWidth,sh:q.scrollHeight,sw:q.scrollWidth,box:q.getBoundingClientRect().height,tail:q.lastElementChild,tailBottom:q.lastElementChild?.getBoundingClientRect().bottom,bottom:q.getBoundingClientRect().bottom});
  // Keep the complete price group intact; use a sibling for flex/grid groups.
  const position=cfg.position||'auto'; const side=position==='left'||position==='right'||(position==='auto'&&!detected&&!boundary);
- if(control){
- t.style.setProperty('pointer-events','none','important');
- const wrap=document.createElement('span');wrap.dataset.currencyLensWrapper='1';
- wrap.style.cssText='display:inline-flex;flex-direction:'+(side?'row':'column')+';align-items:center;max-width:100%;vertical-align:middle;';
- control.before(wrap);wrap.append(control,t);
- if(side&&position==='left'){wrap.style.flexDirection='row-reverse';}
- }else if(side){t.style.setProperty('display','inline-block','important');t.style.setProperty('margin','0 4px','important');if(position==='left')g.before(t);else g.after(t);}
+ if(side){t.style.setProperty('display','inline-block','important');t.style.setProperty('margin','0 4px','important');if(position==='left')g.before(t);else g.after(t);}
  else if(boundary){boundary.before(t);t.style.setProperty('display','block','important');t.style.setProperty('line-height','1','important');t.style.setProperty('margin','3px 0 4px','important');t._lensBreak=boundary;t._lensBreakDisplay=[boundary.style.getPropertyValue('display'),boundary.style.getPropertyPriority('display')];boundary.style.setProperty('display','none','important');}
  else if(/flex|grid/.test(st.display)||st.display.startsWith('inline')){
  const wrap=document.createElement('span');wrap.dataset.currencyLensWrapper='1';wrap.style.cssText='display:inline-flex;flex-direction:column;align-items:inherit;max-width:100%;vertical-align:middle;';g.before(wrap);wrap.append(g,t);
  }else g.append(t);
  inline.set(e.n,t);
  for(const a of ancestors){const q=a.q,cs=getComputedStyle(q);const lost=a.tail&&a.tail!==t&&a.tail.isConnected?Math.max(0,(a.bottom-a.tailBottom)-(q.getBoundingClientRect().bottom-a.tail.getBoundingClientRect().bottom)):0; if(/hidden|clip/.test(cs.overflowY)&&(q.scrollHeight>q.clientHeight+2&&q.scrollHeight-a.sh>2||lost>3)){patch(q,'height','auto');patch(q,'min-height',Math.ceil(a.box+lost)+'px');patch(q,'max-height','none');}}
- if(ancestors.some(a=>a.q.clientWidth>0&&a.q.scrollWidth>a.q.clientWidth+3&&a.q.scrollWidth-a.sw>3)){removeLabel(t);inline.delete(e.n);if(position==='auto'&&!side&&!control){t.style.setProperty('display','inline-block','important');t.style.setProperty('margin','0 4px','important');g.after(t);if(ancestors.some(a=>a.q.clientWidth>0&&a.q.scrollWidth>a.q.clientWidth+3&&a.q.scrollWidth-a.sw>3)){t.remove();g.before(t);}if(ancestors.some(a=>a.q.clientWidth>0&&a.q.scrollWidth>a.q.clientWidth+3&&a.q.scrollWidth-a.sw>3))t.remove();else inline.set(e.n,t);}}
+ if(ancestors.some(a=>a.q.clientWidth>0&&a.q.scrollWidth>a.q.clientWidth+3&&a.q.scrollWidth-a.sw>3)){removeLabel(t);inline.delete(e.n);if(position==='auto'&&!side){t.style.setProperty('display','inline-block','important');t.style.setProperty('margin','0 4px','important');g.after(t);if(ancestors.some(a=>a.q.clientWidth>0&&a.q.scrollWidth>a.q.clientWidth+3&&a.q.scrollWidth-a.sw>3)){t.remove();g.before(t);}if(ancestors.some(a=>a.q.clientWidth>0&&a.q.scrollWidth>a.q.clientWidth+3&&a.q.scrollWidth-a.sw>3))t.remove();else inline.set(e.n,t);}}
  }
 }
 function removeLabel(t){if(t._lensBreak){const [v,p]=t._lensBreakDisplay;if(v)t._lensBreak.style.setProperty('display',v,p);else t._lensBreak.style.removeProperty('display');delete t._lensBreak;}const w=t.parentElement;if(w?.dataset.currencyLensWrapper){const g=[...w.children].find(x=>x!==t);if(g)w.before(g);w.remove();}else t.remove();}
-function schedule(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;if(dirty&&!walker)scan();render();});}
+function schedule(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;try{if(dirty&&!walker)scan();render();diagnostics.state='running';}catch(e){recordError(e);diagnostics.state='error';walker=null;}});}
 let timer;
 new MutationObserver(records=>{if(records.every(r=>r.target.parentElement?.closest('[data-currency-lens]')||r.target.closest?.('[data-currency-lens]')||(r.type==='childList'&&[...r.addedNodes,...r.removedNodes].every(n=>n.nodeType===1&&n.matches('[data-currency-lens]')))))return;clearTimeout(timer);timer=setTimeout(()=>{walker=null;dirty=true;schedule();},250);}).observe(document.body||document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden']});
 addEventListener('scroll',schedule,{passive:true,capture:true});addEventListener('resize',schedule,{passive:true});
@@ -159,23 +158,5 @@ GM_registerMenuCommand('本站啟用／停用',()=>{const h=location.hostname;cf
 GM_registerMenuCommand('海外手續費 %',()=>{const s=prompt('手續費百分比',cfg.fee);if(s!==null&&Number.isFinite(Number(s))&&Number(s)>=0&&Number(s)<=20){cfg.fee=Number(s);save();}});
 GM_registerMenuCommand('更新匯率',()=>refresh(true));
 GM_registerMenuCommand('查看匯率日期',()=>alert(cache?.updated||'尚未取得匯率'));
-function report(){
- const rows=[];const seen=new Set();const tw=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
- while((n=tw.nextNode())&&rows.length<100){
- const p=n.parentElement;if(!p||p.closest('[data-currency-lens],script,style,noscript,input,textarea,[contenteditable],svg,pre,code,[hidden]'))continue;
- re.lastIndex=0;let m;while((m=re.exec(n.data))&&rows.length<100){
- const c=currency(m[1]||m[4]);if(c==='TWD')continue;
- const el=p.closest('a,button,[role="button"]')||p;if(!el.getClientRects().length)continue;
- const key=el;if(seen.has(key))continue;seen.add(key);
- const st=getComputedStyle(el),r=el.getBoundingClientRect();
- const describe=q=>({tag:q.tagName,classes:(q.getAttribute('class')||'').slice(0,180),display:getComputedStyle(q).display,overflow:getComputedStyle(q).overflow,rect:{w:Math.round(q.getBoundingClientRect().width),h:Math.round(q.getBoundingClientRect().height)},children:[...q.children].slice(0,12).map(x=>({tag:x.tagName,classes:(x.getAttribute('class')||'').slice(0,100)}))});
- const entry=entries.find(e=>e.n===n);const label=inline.get(n);
- rows.push({price:m[0],currency:c,detectedAmount:entry?.v??null,converted:label?.textContent||null,struck:struck(p),control:el.matches('a,button,[role="button"]'),element:describe(el),parent:el.parentElement?describe(el.parentElement):null,style:{fontSize:st.fontSize,textDecoration:st.textDecorationLine},pseudo:['::before','::after'].map(k=>{const x=getComputedStyle(p,k);return {type:k,content:x.content==='none'?'none':'present',transform:x.transform,width:x.width,height:x.height,position:x.position,background:x.backgroundColor};})});
- }}
- const data=JSON.stringify({version:'2.2.0',page:location.origin+location.pathname,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},browser:navigator.userAgent,position:cfg.position||'auto',enabled:cfg.enabled,fee:cfg.fee,rateDate:cache?.updated,counts:{detected:entries.length,labels:inline.size},prices:rows},null,2);
- if(!confirm('複製診斷報告？包含網頁路徑、價格、元素類別、排版及瀏覽器資訊；不包含完整 HTML、Cookie、表單值或網址查詢參數。請分享前檢查內容。'))return;
- try{GM_setClipboard(data,'text');alert('診斷報告已要求複製，請貼到 ChatGPT。');}catch{prompt('請複製診斷報告',data);}
-}
-GM_registerMenuCommand('產生診斷報告（複製 JSON）',report);
-refresh();schedule();
+diagnostics.state='initialized';refresh();schedule();
 })();
