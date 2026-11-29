@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Currency Lens – TWD
 // @namespace    https://github.com/jrmzchi
-// @version      1.2.0
+// @version      2.0.0
 // @description  外幣換算台幣，依原始網頁排版自然顯示
 // @match        http://*/*
 // @match        https://*/*
@@ -64,40 +64,61 @@ function scan(){
 }
 function rect(e){try{if(!e.n.isConnected)return null;const r=document.createRange();r.setStart(e.n,e.start);r.setEnd(e.endNode||e.n,e.end);return r.getBoundingClientRect();}catch{return null;}}
 function value(e){const rate=cache?.rates?.[e.c];return rate>0?'≈ '+(cfg.mode==='minimal'?'':'NT$')+Math.round(e.v/rate*(1+cfg.fee/100)).toLocaleString('en-US'):null;}
+const changes=new Map();
+function patch(el,key,val){let m=changes.get(el);if(!m){m=new Map();changes.set(el,m);}if(!m.has(key))m.set(key,[el.style.getPropertyValue(key),el.style.getPropertyPriority(key)]);el.style.setProperty(key,val,'important');}
+function restore(){for(const [el,m] of changes)for(const [k,[v,p]] of m){if(v)el.style.setProperty(k,v,p);else el.style.removeProperty(k);}changes.clear();}
+function priceOnly(el){
+ const copy=el.cloneNode(true);copy.querySelectorAll('[data-currency-lens]').forEach(n=>n.remove());
+ const raw=copy.textContent.trim();if(!raw||raw.length>100)return false;
+ re.lastIndex=0;const rest=raw.replace(re,'').replace(/[\s()/–—-]/g,'');re.lastIndex=0;
+ return !rest;
+}
+function groupFor(e){
+ let g=e.n.parentElement;const end=(e.endNode||e.n).parentElement;
+ while(g&&!g.contains(end))g=g.parentElement;
+ if(!g)return null;
+ while(g.parentElement&&g.parentElement!==document.body&&!g.parentElement.dataset.currencyLensWrapper&&priceOnly(g.parentElement)&&!g.parentElement.matches('a,button,td,li'))g=g.parentElement;
+ return priceOnly(g)?g:null;
+}
+function darkBackground(el){
+ for(let p=el;p;p=p.parentElement){const st=getComputedStyle(p);if(st.backgroundImage!=='none')return false;
+ const m=st.backgroundColor.match(/[\d.]+/g)?.map(Number);if(m&&m.length>=3&&(m.length===3||m[3]>=0.8))return (m[0]*.2126+m[1]*.7152+m[2]*.0722)<115;}
+ return false;
+}
 function render(){
- for(const [n,t] of inline){if(!n.isConnected||!cfg.enabled||cfg.blocked.includes(location.hostname)||(!dirty&&!entries.some(e=>e.n===n))){t.remove();inline.delete(n);}}
- if(!cfg.enabled||cfg.blocked.includes(location.hostname)||!cache?.rates)return;
+ if(dirty||walker)return;
+ if(!cfg.enabled||cfg.blocked.includes(location.hostname)){for(const t of inline.values())removeLabel(t);inline.clear();restore();return;}
+ if(!cache?.rates)return;
+ for(const [n,t] of inline){if(!n.isConnected||!entries.some(e=>e.n===n)){removeLabel(t);inline.delete(n);}}
+ const groups=new Set();
  for(const e of entries){
- const v=value(e),anchor=e.endNode||e.n,p=anchor.parentElement;
- if(!v||!p||!anchor.isConnected||p.closest('a,button,input,select,textarea,[contenteditable]'))continue;
- const r=rect(e);if(!r||r.width<=0||r.height<=0||r.bottom<0||r.top>innerHeight)continue;
- let t=inline.get(e.n);if(t?.isConnected){const b=t.firstElementChild;if(b.textContent!==v)b.textContent=v;continue;}
- if(e.end!==anchor.length)continue;
- // Find the price line, including adjacent crossed-out original price.
- let group=p;
- while(group.parentElement&&group.parentElement!==document.body){
- const up=group.parentElement, st=getComputedStyle(up);
- if(up.matches('a,button,td,li')||/flex|grid/.test(st.display))break;
- const raw=up.textContent.trim();
- const own=group.textContent.trim();
- const remainder=raw.startsWith(own)?raw.slice(own.length).trim():'!';
- if(raw===own||(!remainder.includes('!')&&remainder.length<40&&[...up.querySelectorAll('del,s,strike,span')].some(q=>struck(q)&&q.textContent.trim()===remainder))){group=up; if(!getComputedStyle(group).display.startsWith('inline'))break;}else break;
- }
+ const v=value(e),p=e.n.parentElement;if(!v||!p||p.closest('a,button,input,select,textarea,[contenteditable]'))continue;
+ const r=rect(e);if(!r||r.width<=0||r.height<=0)continue;
+ let t=inline.get(e.n);if(t?.isConnected){if(t.firstElementChild.textContent!==v)t.firstElementChild.textContent=v;continue;}
+ const g=groupFor(e);if(!g||groups.has(g))continue;groups.add(g);
+ const st=getComputedStyle(g),parent=g.parentElement;if(!parent)continue;
+ const dark=darkBackground(g),fs=Math.max(11,Math.min(14,parseFloat(getComputedStyle(p).fontSize)*.65));
  t=document.createElement('span');t.dataset.currencyLens='1';
- t.style.cssText='display:block!important;width:100%!important;box-sizing:border-box!important;line-height:1.3!important;margin:4px 0 0!important;white-space:normal!important;text-decoration:none!important;';
+ t.style.cssText='display:block!important;box-sizing:border-box!important;width:auto!important;line-height:1!important;margin:3px 0 0!important;text-align:'+st.textAlign+'!important;';
  const b=document.createElement('span');b.textContent=v;
- const dark=matchMedia('(prefers-color-scheme: dark)').matches;
- b.style.cssText='display:inline-block!important;font:500 0.72em/1.4 system-ui,sans-serif!important;color:'+(dark?'#cbd5e1':'#475569')+'!important;background:'+(dark?'rgba(148,163,184,.18)':'rgba(100,116,139,.12)')+'!important;border-radius:4px!important;padding:2px 6px!important;white-space:nowrap!important;text-decoration:none!important;';
+ b.style.cssText='display:inline-block!important;font:500 '+fs+'px/1.3 system-ui,-apple-system,sans-serif!important;font-variant-numeric:tabular-nums!important;color:'+(dark?'#e9ecef':'#343a40')+'!important;background:'+(dark?'#30343b':'#f1f3f5')+'!important;border-radius:4px!important;padding:2px 6px!important;white-space:nowrap!important;opacity:1!important;text-decoration:none!important;';
  t.append(b);
- if(getComputedStyle(group).display.startsWith('inline'))group.after(t);else group.append(t);
+ const ancestors=[];for(let q=g;q&&q!==document.body&&ancestors.length<8;q=q.parentElement)ancestors.push({q,h:q.clientHeight,w:q.clientWidth,sh:q.scrollHeight,sw:q.scrollWidth});
+ // Keep the complete price group intact; use a sibling for flex/grid groups.
+ if(/flex|grid/.test(st.display)||st.display.startsWith('inline')){
+ const wrap=document.createElement('span');wrap.dataset.currencyLensWrapper='1';wrap.style.cssText='display:inline-flex;flex-direction:column;align-items:inherit;max-width:100%;vertical-align:middle;';g.before(wrap);wrap.append(g,t);
+ }else g.append(t);
  inline.set(e.n,t);
+ for(const a of ancestors){const q=a.q,cs=getComputedStyle(q);if(q.scrollHeight>q.clientHeight+2&&q.scrollHeight-a.sh>2&&/hidden|clip/.test(cs.overflowY)){patch(q,'height','auto');patch(q,'min-height',a.h+'px');patch(q,'max-height','none');}}
+ if(ancestors.some(a=>a.q.scrollWidth>a.q.clientWidth+3&&a.q.scrollWidth-a.sw>3)){removeLabel(t);inline.delete(e.n);}
  }
 }
+function removeLabel(t){const w=t.parentElement;if(w?.dataset.currencyLensWrapper){const g=w.firstElementChild;if(g&&g!==t)w.before(g);w.remove();}else t.remove();}
 function schedule(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;if(dirty&&!walker)scan();render();});}
 let timer;
-new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{walker=null;dirty=true;schedule();},250);}).observe(document.body||document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden']});
+new MutationObserver(records=>{if(records.every(r=>r.target.parentElement?.closest('[data-currency-lens]')||r.target.closest?.('[data-currency-lens]')||(r.type==='childList'&&[...r.addedNodes,...r.removedNodes].every(n=>n.nodeType===1&&n.matches('[data-currency-lens]')))))return;clearTimeout(timer);timer=setTimeout(()=>{walker=null;dirty=true;schedule();},250);}).observe(document.body||document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden']});
 addEventListener('scroll',schedule,{passive:true,capture:true});addEventListener('resize',schedule,{passive:true});
-function save(){for(const t of inline.values())t.remove();inline.clear();set('settings',cfg);dirty=true;walker=null;schedule();}
+function save(){for(const t of inline.values())removeLabel(t);inline.clear();restore();set('settings',cfg);dirty=true;walker=null;schedule();}
 GM_registerMenuCommand('開關換算',()=>{cfg.enabled=!cfg.enabled;save();});
 GM_registerMenuCommand('切換 NT$ 前綴',()=>{cfg.mode=cfg.mode==='minimal'?'auto':'minimal';save();});
 GM_registerMenuCommand('設定本站貨幣（USD / JPY 等）',()=>{const c=prompt('本站貨幣代碼，留空清除',cfg.sites[location.hostname]||'');if(c===null)return;if(!c.trim())delete cfg.sites[location.hostname];else if(codes.includes(c.trim().toUpperCase()))cfg.sites[location.hostname]=c.trim().toUpperCase();save();});
