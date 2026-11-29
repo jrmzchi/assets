@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Currency Lens – TWD
 // @namespace    https://github.com/jrmzchi
-// @version      2.2.6
+// @version      2.2.7
 // @description  外幣換算台幣，依原始網頁排版自然顯示
 // @match        http://*/*
 // @match        https://*/*
@@ -21,7 +21,7 @@
 
 const diagnostics={errors:[],state:'starting'};
 function report(){
- let data={version:'2.2.6',page:location.origin+location.pathname,browser:navigator.userAgent,viewport:[innerWidth,innerHeight],state:diagnostics.state,errors:diagnostics.errors};
+ let data={version:'2.2.7',page:location.origin+location.pathname,browser:navigator.userAgent,viewport:[innerWidth,innerHeight],state:diagnostics.state,errors:diagnostics.errors};
  try{Object.assign(data,{position:cfg.position||'auto',enabled:cfg.enabled,rateDate:cache?.updated,detected:entries.length,labels:inline.size});}catch(e){data.detailError=String(e);}
  try{const rows=[];const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())&&rows.length<100){const p=n.parentElement;if(!p||p.closest('script,style,noscript,textarea,input,[contenteditable],[data-currency-lens],svg'))continue;const m=n.data.match(/(?:[$€£¥]\s*\d[\d.,]*|\d[\d.,]*\s*(?:€|USD|EUR|GBP|JPY))/g);if(!m||!p.getClientRects().length)continue;const el=p.closest('a,button,[role="button"]')||p;const describe=q=>({tag:q.tagName,classes:(q.getAttribute('class')||'').slice(0,160),display:getComputedStyle(q).display,decoration:getComputedStyle(q).textDecorationLine,width:q.clientWidth,height:q.clientHeight});rows.push({prices:m,element:describe(el),parent:el.parentElement?describe(el.parentElement):null});}data.layout=[...inline.values()].map(t=>t._lensLayout).filter(Boolean);data.prices=rows;data.controls=[...document.querySelectorAll('button,a,label,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],[data-price]')].filter(q=>q.getClientRects().length).map(q=>({tag:q.tagName,classes:q.className?.toString().slice(0,120),text:(q instanceof HTMLInputElement?q.value:q.textContent.trim()).slice(0,80),before:getComputedStyle(q,'::before').content,after:getComputedStyle(q,'::after').content,price:q.getAttribute('data-price')})).filter(q=>/[€$£¥]|\d/.test([q.text,q.before,q.after,q.price].join(' '))).slice(0,150);}catch(e){data.scanError=String(e);}
  const t=JSON.stringify(data,null,2);
@@ -98,7 +98,7 @@ function scan(){
 
 function scanControls(){
  for(const el of document.querySelectorAll('button,a,label,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],[data-price]')){
- if(!el.getClientRects().length||el.closest('[data-currency-lens],[contenteditable]')||struck(el))continue;
+ if(!visible(el)||!el.getClientRects().length||el.closest('[data-currency-lens],[contenteditable]')||struck(el))continue;
  const raw=el.textContent.trim();const candidates=[raw,el instanceof HTMLInputElement?el.value:null,el.getAttribute('data-price'),el.getAttribute('aria-label'),getComputedStyle(el,'::before').content,getComputedStyle(el,'::after').content].filter(Boolean);
  for(let str of candidates){
  str=str.trim().replace(/^["']|["']$/g,'').trim();
@@ -109,6 +109,7 @@ function scanControls(){
  }
  }
 }
+function visible(el){for(let q=el;q&&q!==document.documentElement;q=q.parentElement){const st=getComputedStyle(q);if(q.hidden||q.getAttribute('aria-hidden')==='true'||st.display==='none'||st.visibility==='hidden'||st.visibility==='collapse'||Number(st.opacity)===0||st.contentVisibility==='hidden')return false;}return true;}
 function rect(e){try{if(e.control)return e.control.getBoundingClientRect();if(!e.n.isConnected)return null;const r=document.createRange();r.setStart(e.n,e.start);r.setEnd(e.endNode||e.n,e.end);return r.getBoundingClientRect();}catch{return null;}}
 function formatTWD(v){return v.toLocaleString('en-US',{maximumFractionDigits:v>=1?0:v===0?0:Math.min(12,Math.max(2,Math.ceil(-Math.log10(v))+2))});}
 function value(e){const rate=cache?.rates?.[e.c];return rate>0?'≈ '+(cfg.mode==='minimal'?'':'NT$')+formatTWD(e.v/rate*(1+(cfg.fee||0)/100)):null;}
@@ -141,7 +142,7 @@ function render(){
  const groups=new Set();
  for(const e of entries){
  const v=value(e),p=e.control||e.n.parentElement;if(!v||!p||(!e.control&&p.closest('input,select,textarea,[contenteditable]')))continue;
- const r=rect(e);if(!r||r.width<=0||r.height<=0)continue;
+ const r=rect(e);if(!visible(p)||!r||r.width<=0||r.height<=0){const old=inline.get(e.key);if(old){removeLabel(old);inline.delete(e.key);}continue;}
  let t=inline.get(e.key);if(t?.isConnected){if(t.firstElementChild.textContent!==v)t.firstElementChild.textContent=v;if(t._lensSide)placeSide(t,e);continue;}
  const detected=e.control||groupFor(e);let g=detected||p;
 // For mixed price/description containers, locate the first line break after the price.
@@ -177,16 +178,16 @@ if(!detected){
  const side=chosen!=='bottom';
  t._lensLayout={price:e.v,currency:e.c,leftSpace,rightSpace,labelWidth,actualPosition:chosen,fallbackReason:side?null:position==='bottom'?'manual':'insufficient-space'};
 
- if(side){t.style.setProperty('position','absolute','important');t.style.setProperty('margin','0','important');t.style.setProperty('pointer-events','none','important');document.body.append(t);t._lensEntry=e;t._lensSide=chosen;placeSide(t,e);}else if(boundary){boundary.before(t);}else if(e.control){g.after(t);}else{g.append(t);}
+ if(side){t.style.setProperty('position','fixed','important');t.style.setProperty('margin','0','important');t.style.setProperty('pointer-events','none','important');document.body.append(t);t._lensEntry=e;t._lensSide=chosen;placeSide(t,e);}else if(boundary){boundary.before(t);}else if(e.control){g.after(t);}else if(!detected||['inline','inline-block'].includes(st.display)||['flex','inline-flex','grid','inline-grid'].includes(getComputedStyle(parent).display)){let anchor=g;while(anchor.parentElement&&anchor.parentElement!==document.body&&(['inline','inline-block','inline-flex'].includes(getComputedStyle(anchor).display)||['flex','inline-flex','grid','inline-grid'].includes(getComputedStyle(anchor.parentElement).display))&&!anchor.matches('td,th,li'))anchor=anchor.parentElement;if(anchor.matches('td,th,li'))anchor.append(t);else anchor.after(t);}else{g.append(t);}
  inline.set(e.key,t);
 
  }
 }
-function placeSide(t,e){const r=rect(e);if(!r)return;const w=t.getBoundingClientRect().width,h=t.getBoundingClientRect().height;t.style.setProperty('left',(scrollX+(t._lensSide==='left'?r.left-w-6:r.right+6))+'px','important');t.style.setProperty('top',(scrollY+r.top+(r.height-h)/2)+'px','important');}
+function placeSide(t,e){const r=rect(e),p=e.control||e.n.parentElement;if(!r||!p||!visible(p)||r.width<=0||r.height<=0||r.bottom<0||r.top>innerHeight||r.right<0||r.left>innerWidth){t.style.setProperty('visibility','hidden','important');return;}t.style.setProperty('visibility','visible','important');const w=t.getBoundingClientRect().width,h=t.getBoundingClientRect().height;t.style.setProperty('left',((t._lensSide==='left'?r.left-w-6:r.right+6))+'px','important');t.style.setProperty('top',(r.top+(r.height-h)/2)+'px','important');}
 function removeLabel(t){if(t._lensBreak){const [v,p]=t._lensBreakDisplay;if(v)t._lensBreak.style.setProperty('display',v,p);else t._lensBreak.style.removeProperty('display');delete t._lensBreak;}const w=t.parentElement;if(w?.dataset.currencyLensWrapper){const g=[...w.children].find(x=>x!==t);if(g)w.before(g);w.remove();}else t.remove();}
 function schedule(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;try{if(dirty&&!walker)scan();render();diagnostics.state='running';}catch(e){recordError(e);diagnostics.state='error';walker=null;}});}
 let timer;
-new MutationObserver(records=>{if(records.every(r=>r.target.parentElement?.closest('[data-currency-lens]')||r.target.closest?.('[data-currency-lens]')||(r.type==='childList'&&[...r.addedNodes,...r.removedNodes].every(n=>n.nodeType===1&&n.matches('[data-currency-lens]')))))return;clearTimeout(timer);timer=setTimeout(()=>{walker=null;dirty=true;schedule();},250);}).observe(document.body||document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden']});
+new MutationObserver(records=>{if(records.every(r=>r.target.parentElement?.closest('[data-currency-lens]')||r.target.closest?.('[data-currency-lens]')||(r.type==='childList'&&[...r.addedNodes,...r.removedNodes].every(n=>n.nodeType===1&&n.matches('[data-currency-lens]')))))return;clearTimeout(timer);timer=setTimeout(()=>{walker=null;dirty=true;schedule();},250);}).observe(document.body||document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden','aria-hidden']});
 addEventListener('scroll',schedule,{passive:true,capture:true});let resizeTimer;addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{for(const t of inline.values())removeLabel(t);inline.clear();restore();dirty=true;walker=null;schedule();},200);},{passive:true});
 function save(){for(const t of inline.values())removeLabel(t);inline.clear();restore();set('settings',cfg);dirty=true;walker=null;schedule();}
 GM_registerMenuCommand('顯示位置 Auto / Bottom / Right / Left',()=>{const v=prompt('auto / bottom / right / left',cfg.position||'auto');if(v&&['auto','bottom','right','left'].includes(v.toLowerCase().trim())){cfg.position=v.toLowerCase().trim();save();}});
