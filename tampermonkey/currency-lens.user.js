@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Currency Lens – TWD
 // @namespace    https://github.com/jrmzchi
-// @version      1.0.3
+// @version      1.0.4
 // @description  外幣換算台幣，不改動原始網頁排版
 // @match        http://*/*
 // @match        https://*/*
@@ -19,6 +19,7 @@
 'use strict';
 const get=(k,d)=>GM_getValue(k,d), set=(k,v)=>GM_setValue(k,v);
 let cfg=get('settings',{enabled:true,mode:'auto',fee:0,sites:{},blocked:[]});
+const inline=new Map();
 let cache=get('rates',null), entries=[], dirty=true, pending=false, walker=null;
 const host=document.createElement('div');
 host.style.cssText='all:initial!important;position:fixed!important;inset:0!important;z-index:2147483646!important;pointer-events:none!important;overflow:hidden!important;';
@@ -57,22 +58,27 @@ function struck(p){for(let q=p;q&&q!==document.body;q=q.parentElement){if(q.matc
 function scan(){
  if(!walker){entries=[];walker=document.createTreeWalker(document.body||document.documentElement,NodeFilter.SHOW_TEXT,{acceptNode(n){
  const p=n.parentElement;
- return !p||!n.data.trim()||p.closest('script,style,noscript,textarea,input,select,option,button,[contenteditable]:not([contenteditable="false"]),svg,canvas,pre,code,[hidden],[aria-hidden="true"]')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;
+ return !p||!n.data.trim()||p.closest('[data-currency-lens],script,style,noscript,textarea,input,select,option,button,[contenteditable]:not([contenteditable="false"]),svg,canvas,pre,code,[hidden],[aria-hidden="true"]')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;
  }});}
  let n,count=0;
  while(count++<1500&&(n=walker.nextNode())){
  re.lastIndex=0;let m;
- while((m=re.exec(n.data))){const c=currency(m[1]||m[4]),v=number(m[2]||m[3]);if(c&&c!=='TWD'&&Number.isFinite(v)&&!struck(n.parentElement))entries.push({n,start:m.index,end:m.index+m[0].length,c,v});}
+ while((m=re.exec(n.data))){const c=currency(m[1]||m[4]);let v=number(m[2]||m[3]),endNode=n,endOffset=m.index+m[0].length;if(m[1]&&endOffset===n.length&&!/[.,]/.test(m[2])){const next=n.nextSibling||n.parentElement.nextSibling;const d=(next?.textContent||'').match(/^([.,]\d{1,2})(?!\d)/);if(d){const nn=next.nodeType===3?next:next.firstChild;if(nn?.nodeType===3){v=number(m[2]+d[1]);endNode=nn;endOffset=d[1].length;}}}if(c&&c!=='TWD'&&Number.isFinite(v)&&!struck(n.parentElement))entries.push({n,start:m.index,end:endOffset,endNode,c,v});}
  }
  if(n){requestAnimationFrame(()=>{if(walker)scan();});}else{walker=null;dirty=false;schedule();}
 }
-function rect(e){try{if(!e.n.isConnected)return null;const r=document.createRange();r.setStart(e.n,e.start);r.setEnd(e.n,e.end);return r.getBoundingClientRect();}catch{return null;}}
+function rect(e){try{if(!e.n.isConnected)return null;const r=document.createRange();r.setStart(e.n,e.start);r.setEnd(e.endNode||e.n,e.end);return r.getBoundingClientRect();}catch{return null;}}
 function value(e){const rate=cache?.rates?.[e.c];return rate>0?'≈ '+(cfg.mode==='minimal'?'':'NT$')+Math.round(e.v/rate*(1+cfg.fee/100)).toLocaleString('en-US'):null;}
 function label(e,r,x,y){const t=document.createElement('span');t.textContent=value(e);t.style.cssText='position:absolute;white-space:nowrap;font:11px/16px system-ui,sans-serif;color:#fff;background:rgba(45,45,45,.85);border-radius:4px;padding:0 4px;pointer-events:none;left:'+x+'px;top:'+y+'px;';layer.append(t);return t;}
+function fallback(e){
+ const anchor=e.endNode||e.n,p=anchor.parentElement;if(!p||p.closest('a,button,input,select,textarea,[contenteditable]')||e.end!==anchor.length)return;
+ let t=inline.get(e.n);if(t?.isConnected){if(t.textContent!==value(e))t.textContent=value(e);return;}
+ t=document.createElement('span');t.dataset.currencyLens='1';t.style.cssText='display:inline-block!important;white-space:nowrap!important;font:11px/16px system-ui,sans-serif!important;color:white!important;background:#484848!important;border-radius:4px!important;padding:0 4px!important;margin:2px 3px!important;vertical-align:middle!important;pointer-events:none!important;';t.textContent=value(e);anchor.after(t);inline.set(e.n,t);
+}
 function render(){
- layer.replaceChildren();if(!cfg.enabled||cfg.blocked.includes(location.hostname)||!cache?.rates||cfg.mode==='hover')return;
+ layer.replaceChildren();for(const [n,t] of inline){if(!n.isConnected||!cfg.enabled||cfg.blocked.includes(location.hostname)||cfg.mode==='hover'||(!dirty&&!entries.some(e=>e.n===n))){t.remove();inline.delete(n);}}if(!cfg.enabled||cfg.blocked.includes(location.hostname)||!cache?.rates||cfg.mode==='hover')return;
  const used=[];
- for(const e of entries){if(!value(e))continue;const r=rect(e);if(!r||r.width<=0||r.height<=0||r.bottom<0||r.top>innerHeight||r.right<0||r.left>innerWidth)continue;
+ for(const e of entries){if(!value(e))continue;if(inline.get(e.n)?.isConnected){fallback(e);continue;}const r=rect(e);if(!r||r.width<=0||r.height<=0||r.bottom<0||r.top>innerHeight||r.right<0||r.left>innerWidth)continue;
  const p=e.n.parentElement,style=getComputedStyle(p);if(style.visibility!=='visible'||style.display==='none')continue;
  const t=label(e,r,r.right+4,r.top);const w=t.offsetWidth,h=t.offsetHeight;
  let ok=false;
@@ -87,7 +93,7 @@ function render(){
  if(points.some(([a,b])=>{const hit=document.elementFromPoint(a,b);return !hit||!block.contains(hit)||!!hit.closest('button,input,select,textarea,a');}))continue;
  t.style.left=x+'px';t.style.top=y+'px';used.push({left:x,right:x+w,top:y,bottom:y+h});ok=true;break;
  }
- if(!ok)t.remove();if(used.length>=150)break;
+ if(!ok){t.remove();fallback(e);}if(used.length>=150)break;
  }
 }
 function schedule(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;if(dirty&&!walker)scan();render();});}
@@ -98,7 +104,7 @@ let tip;
 function showAt(x,y){if(!cfg.enabled||cfg.blocked.includes(location.hostname))return;tip?.remove();for(const e of entries){const r=rect(e);if(r&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom&&value(e)){tip=label(e,r,Math.max(0,Math.min(r.left,innerWidth-110)),Math.max(0,r.top-20));break;}}}
 addEventListener('pointerup',e=>showAt(e.clientX,e.clientY),{passive:true});
 let hoverTimer;addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;clearTimeout(hoverTimer);hoverTimer=setTimeout(()=>showAt(e.clientX,e.clientY),350);},{passive:true});
-function save(){set('settings',cfg);dirty=true;walker=null;schedule();}
+function save(){for(const t of inline.values())t.remove();inline.clear();set('settings',cfg);}dirty=true;walker=null;schedule();}
 GM_registerMenuCommand('開關換算',()=>{cfg.enabled=!cfg.enabled;save();});
 GM_registerMenuCommand('切換顯示模式',()=>{cfg.mode=({auto:'hover',hover:'minimal',minimal:'auto'})[cfg.mode]||'auto';save();});
 GM_registerMenuCommand('設定本站貨幣（USD / JPY 等）',()=>{const c=prompt('本站貨幣代碼，留空清除',cfg.sites[location.hostname]||'');if(c===null)return;if(!c.trim())delete cfg.sites[location.hostname];else if(codes.includes(c.trim().toUpperCase()))cfg.sites[location.hostname]=c.trim().toUpperCase();save();});
