@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Currency Lens – TWD
 // @namespace    https://github.com/jrmzchi
-// @version      1.0.5
+// @version      1.0.6
 // @description  外幣換算台幣，不改動原始網頁排版
 // @match        http://*/*
 // @match        https://*/*
@@ -73,7 +73,7 @@ function label(e,r,x,y){const t=document.createElement('span');t.textContent=val
 function fallback(e){
  const anchor=e.endNode||e.n,p=anchor.parentElement;if(!p||p.closest('a,button,input,select,textarea,[contenteditable]')||e.end!==anchor.length)return;
  let t=inline.get(e.n);if(t?.isConnected){if(t.textContent!==value(e))t.textContent=value(e);return;}
- t=document.createElement('span');t.dataset.currencyLens='1';t.style.cssText='display:inline-block!important;white-space:nowrap!important;font:11px/16px system-ui,sans-serif!important;color:white!important;background:#484848!important;border-radius:4px!important;padding:0 4px!important;margin:2px 3px!important;vertical-align:middle!important;pointer-events:none!important;';t.textContent=value(e);anchor.after(t);inline.set(e.n,t);
+ t=document.createElement('span');t.dataset.currencyLens='1';t.style.cssText='display:block!important;width:max-content!important;max-width:100%!important;white-space:nowrap!important;font:11px/16px system-ui,sans-serif!important;color:white!important;background:#484848!important;border-radius:4px!important;padding:0 4px!important;margin:2px 3px!important;vertical-align:middle!important;pointer-events:none!important;';t.textContent=value(e);let group=p;while(group.parentElement&&group.parentElement!==document.body&&getComputedStyle(group).display.startsWith('inline')&&!group.parentElement.matches('a,button,td,li'))group=group.parentElement; if(group===p&&getComputedStyle(p).display.startsWith('inline'))p.after(t);else group.append(t);inline.set(e.n,t);
 }
 function render(){
  layer.replaceChildren();for(const [n,t] of inline){if(!n.isConnected||!cfg.enabled||cfg.blocked.includes(location.hostname)||cfg.mode==='hover'||(!dirty&&!entries.some(e=>e.n===n))){t.remove();inline.delete(n);}}if(!cfg.enabled||cfg.blocked.includes(location.hostname)||!cache?.rates||cfg.mode==='hover')return;
@@ -82,7 +82,7 @@ function render(){
  const p=e.n.parentElement,style=getComputedStyle(p);if(style.visibility!=='visible'||style.display==='none')continue;
  const t=label(e,r,r.right+4,r.top);const w=t.offsetWidth,h=t.offsetHeight;
  let ok=false;
- for(const [x,y] of [[r.right+4,r.top],[r.left-w-4,r.top],[r.right-w,r.bottom+2],[r.right-w,r.top-h-2]]){
+ for(const [x,y] of [[r.right+4,r.top+(r.height-h)/2],[r.left-w-4,r.top+(r.height-h)/2],[r.right-w,r.bottom+2],[r.right-w,r.top-h-2]]){
  if(x<0||x+w>innerWidth||y<0||y+h>innerHeight)continue;
  const points=[[x+1,y+1],[x+w/2,y+h/2],[x+w-1,y+h-1]];
  // Conservative: only use space inside the original text element, outside all its text rectangles.
