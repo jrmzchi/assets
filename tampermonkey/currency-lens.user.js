@@ -1,12 +1,13 @@
 // ==UserScript==
 // @name         Currency Lens – TWD
 // @namespace    https://github.com/jrmzchi
-// @version      2.2.4
+// @version      2.2.5
 // @description  外幣換算台幣，依原始網頁排版自然顯示
 // @match        http://*/*
 // @match        https://*/*
 // @noframes
 // @run-at       document-idle
+// @grant        GM_setClipboard
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
@@ -20,14 +21,11 @@
 
 const diagnostics={errors:[],state:'starting'};
 function report(){
- let data={version:'2.2.4',page:location.origin+location.pathname,browser:navigator.userAgent,viewport:[innerWidth,innerHeight],state:diagnostics.state,errors:diagnostics.errors};
+ let data={version:'2.2.5',page:location.origin+location.pathname,browser:navigator.userAgent,viewport:[innerWidth,innerHeight],state:diagnostics.state,errors:diagnostics.errors};
  try{Object.assign(data,{position:cfg.position||'auto',enabled:cfg.enabled,rateDate:cache?.updated,detected:entries.length,labels:inline.size});}catch(e){data.detailError=String(e);}
  try{const rows=[];const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())&&rows.length<100){const p=n.parentElement;if(!p||p.closest('script,style,noscript,textarea,input,[contenteditable],[data-currency-lens],svg'))continue;const m=n.data.match(/(?:[$€£¥]\s*\d[\d.,]*|\d[\d.,]*\s*(?:€|USD|EUR|GBP|JPY))/g);if(!m||!p.getClientRects().length)continue;const el=p.closest('a,button,[role="button"]')||p;const describe=q=>({tag:q.tagName,classes:(q.getAttribute('class')||'').slice(0,160),display:getComputedStyle(q).display,decoration:getComputedStyle(q).textDecorationLine,width:q.clientWidth,height:q.clientHeight});rows.push({prices:m,element:describe(el),parent:el.parentElement?describe(el.parentElement):null});}data.layout=[...inline.values()].map(t=>t._lensLayout).filter(Boolean);data.prices=rows;data.controls=[...document.querySelectorAll('button,a,label,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],[data-price]')].filter(q=>q.getClientRects().length).map(q=>({tag:q.tagName,classes:q.className?.toString().slice(0,120),text:(q instanceof HTMLInputElement?q.value:q.textContent.trim()).slice(0,80),before:getComputedStyle(q,'::before').content,after:getComputedStyle(q,'::after').content,price:q.getAttribute('data-price')})).filter(q=>/[€$£¥]|\d/.test([q.text,q.before,q.after,q.price].join(' '))).slice(0,150);}catch(e){data.scanError=String(e);}
  const t=JSON.stringify(data,null,2);
- document.querySelector('[data-lens-report]')?.remove();const panel=document.createElement('div');panel.dataset.lensReport='1';panel.dataset.currencyLens='1';panel.style.cssText='position:fixed;inset:8%;z-index:2147483647;background:white;color:black;padding:12px;display:flex;flex-direction:column;gap:8px;border:1px solid gray;';
- const area=document.createElement('textarea');area.value=t;area.readOnly=true;area.style.cssText='flex:1;min-height:0;width:100%;font:12px monospace;color:black;background:white;';
- const copy=document.createElement('button');copy.textContent='複製報告';copy.onclick=async()=>{area.focus();area.select();try{await navigator.clipboard.writeText(t);copy.textContent='已複製';}catch{try{if(document.execCommand('copy'))copy.textContent='已複製';else copy.textContent='請長按手動複製';}catch{copy.textContent='請長按手動複製';}}};
- const close=document.createElement('button');close.textContent='關閉';close.onclick=()=>panel.remove();panel.append(area,copy,close);document.body.append(panel);
+ const toast=document.createElement('span');toast.dataset.currencyLens='1';toast.style.cssText='position:fixed;bottom:120px;left:50%;transform:translateX(-50%);background:#343a40;color:white;padding:8px 14px;border-radius:8px;z-index:2147483647;font:14px system-ui;pointer-events:none';const notify=msg=>{toast.textContent=msg;document.body.append(toast);setTimeout(()=>toast.remove(),1500);};try{if(typeof GM_setClipboard==='function'){GM_setClipboard(t,'text');notify('已複製');}else navigator.clipboard.writeText(t).then(()=>notify('已複製'),()=>notify('複製失敗'));}catch(e){notify('複製失敗');}
 }
 GM_registerMenuCommand('產生診斷報告',report);
 function recordError(e){diagnostics.errors.push(String(e));if(diagnostics.errors.length>10)diagnostics.errors.shift();}
@@ -54,12 +52,13 @@ try{mountReportButton();}catch(e){recordError(e);}
 const get=(k,d)=>GM_getValue(k,d), set=(k,v)=>GM_setValue(k,v);
 let cfg=get('settings',{enabled:true,mode:'auto',fee:0,sites:{},blocked:[]});if(cfg.mode==='hover')cfg.mode='auto';
 const inline=new Map();
+const nodeIds=new WeakMap();let nextId=0;function keyFor(n,i){if(!nodeIds.has(n))nodeIds.set(n,++nextId);return nodeIds.get(n)+':'+i;}
 let cache=get('rates',null), entries=[], dirty=true, pending=false, walker=null;
 const symbols={'US$':'USD','HK$':'HKD','AU$':'AUD','A$':'AUD','CA$':'CAD','C$':'CAD','S$':'SGD','SG$':'SGD','NZ$':'NZD','JP¥':'JPY','CN¥':'CNY','€':'EUR','£':'GBP','₩':'KRW','₺':'TRY','₽':'RUB','₹':'INR','฿':'THB','₫':'VND','Rp':'IDR','RM':'MYR','RMB':'CNY','円':'JPY','TL':'TRY','NT$':'TWD','新台幣':'TWD','台幣':'TWD','人民币':'CNY','人民幣':'CNY'};
 const codes='USD EUR GBP JPY CNY HKD KRW TRY RUB INR AUD CAD SGD THB VND IDR MYR NZD CHF SEK NOK DKK PLN CZK HUF BRL MXN ZAR AED SAR PHP TWD ILS UAH CLP COP ARS PEN BHD KWD QAR OMR EGP PKR BDT LKR KZT RON BGN ISK'.split(' ');
 const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const tokens=[...Object.keys(symbols),...codes,'$','¥','￥'].sort((a,b)=>b.length-a.length).map(esc).join('|');
-const token='(?:'+tokens+')', num='(?:\\d{1,3}(?:[ ,\\u00a0\\u202f.]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)';
+const token='(?:'+tokens+')', num='(?:\\d{1,3}(?:[, \\u00a0\\u202f]\\d{3})+(?:\\.\\d+)?|\\d{1,3}(?:\\.\\d{3})+,\\d+|\\d+(?:[.,]\\d+)?)';
 const re=new RegExp('(?<![\\p{N}])(?:('+token+')\\s*('+num+')|('+num+')\\s*('+token+'))(?![\\p{L}\\p{N}.,])','gu');
 function currency(t){
  if(symbols[t])return symbols[t]; if(codes.includes(t))return t;
@@ -67,14 +66,14 @@ function currency(t){
  const meta=document.querySelector('meta[property="product:price:currency"],meta[itemprop="priceCurrency"]')?.content;
  const map={us:'USD',ca:'CAD',au:'AUD',nz:'NZD',hk:'HKD',sg:'SGD',tw:'TWD',jp:'JPY',cn:'CNY'};
  const region=location.hostname.split('.').pop();
- const c=meta||map[region]||(t==='$'&&['com','net','org'].includes(region)?'USD':null);
+ const c=meta||map[region]||(t==='$'&&['com','net','org','ai','io','app'].includes(region)?'USD':null);
  return t==='$'?(['USD','CAD','AUD','NZD','HKD','SGD','TWD'].includes(c)?c:null):(['JPY','CNY'].includes(c)?c:null);
 }
 function number(s){
  s=s.replace(/[\s\u00a0\u202f]/g,'');
- const last=Math.max(s.lastIndexOf(','),s.lastIndexOf('.'));
- if(last>=0 && s.length-last-1<=2) return Number(s.slice(0,last).replace(/[.,]/g,'')+'.'+s.slice(last+1));
- return Number(s.replace(/[.,]/g,''));
+ if(s.includes('.')&&s.includes(',')){const decimal=s.lastIndexOf('.')>s.lastIndexOf(',')?'.':',';return Number(decimal==='.'?s.replace(/,/g,''):s.replace(/\./g,'').replace(',','.'));}
+ if(s.includes(','))return Number(/^\d{1,3}(,\d{3})+$/.test(s)?s.replace(/,/g,''):s.replace(',','.'));
+ return Number(s);
 }
 function refresh(force=false){
  if(!force&&cache?.rates&&Date.now()-cache.saved<86400000)return;
@@ -92,7 +91,7 @@ function scan(){
  let n,count=0;
  while(count++<1500&&(n=walker.nextNode())){
  re.lastIndex=0;let m;
- while((m=re.exec(n.data))){const c=currency(m[1]||m[4]);let v=number(m[2]||m[3]),endNode=n,endOffset=m.index+m[0].length;if(m[1]&&endOffset===n.length&&!/[.,]/.test(m[2])){const next=n.nextSibling||n.parentElement.nextSibling;const d=(next?.textContent||'').match(/^([.,]\d{1,2})(?!\d)/);if(d){const nn=next.nodeType===3?next:next.firstChild;if(nn?.nodeType===3){v=number(m[2]+d[1]);endNode=nn;endOffset=d[1].length;}}}if(c&&c!=='TWD'&&Number.isFinite(v)&&!struck(n.parentElement))entries.push({n,start:m.index,end:endOffset,endNode,c,v});}
+ while((m=re.exec(n.data))){const c=currency(m[1]||m[4]);let v=number(m[2]||m[3]),endNode=n,endOffset=m.index+m[0].length;if(m[1]&&endOffset===n.length&&!/[.,]/.test(m[2])){const next=n.nextSibling||n.parentElement.nextSibling;const d=(next?.textContent||'').match(/^([.,]\d{1,2})(?!\d)/);if(d){const nn=next.nodeType===3?next:next.firstChild;if(nn?.nodeType===3){v=number(m[2]+d[1]);endNode=nn;endOffset=d[1].length;}}}if(c&&c!=='TWD'&&Number.isFinite(v)&&!struck(n.parentElement))entries.push({key:keyFor(n,m.index),n,start:m.index,end:endOffset,endNode,c,v});}
  }
  if(n){requestAnimationFrame(()=>{if(walker)scan();});}else{walker=null;scanControls();dirty=false;schedule();}
 }
@@ -106,12 +105,13 @@ function scanControls(){
  const rx=new RegExp(re.source,'u');const m=rx.exec(str);if(!m||m[0]!==str)continue;
  const c=currency(m[1]||m[4]),v=number(m[2]||m[3]);if(!c||c==='TWD'||!Number.isFinite(v))continue;
  const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);const n=w.nextNode()||el;
- entries=entries.filter(e=>!el.contains(e.n));entries.push({n,control:el,c,v});break;
+ entries=entries.filter(e=>!el.contains(e.n));entries.push({key:keyFor(n,0),n,control:el,c,v});break;
  }
  }
 }
 function rect(e){try{if(e.control)return e.control.getBoundingClientRect();if(!e.n.isConnected)return null;const r=document.createRange();r.setStart(e.n,e.start);r.setEnd(e.endNode||e.n,e.end);return r.getBoundingClientRect();}catch{return null;}}
-function value(e){const rate=cache?.rates?.[e.c];return rate>0?'≈ '+(cfg.mode==='minimal'?'':'NT$')+Math.round(e.v/rate*(1+cfg.fee/100)).toLocaleString('en-US'):null;}
+function formatTWD(v){return v.toLocaleString('en-US',{maximumFractionDigits:v>=1?0:v===0?0:Math.min(12,Math.max(2,Math.ceil(-Math.log10(v))+2))});}
+function value(e){const rate=cache?.rates?.[e.c];return rate>0?'≈ '+(cfg.mode==='minimal'?'':'NT$')+formatTWD(e.v/rate*(1+(cfg.fee||0)/100)):null;}
 const changes=new Map();
 function patch(el,key,val){let m=changes.get(el);if(!m){m=new Map();changes.set(el,m);}if(!m.has(key))m.set(key,[el.style.getPropertyValue(key),el.style.getPropertyPriority(key)]);el.style.setProperty(key,val,'important');}
 function restore(){for(const [el,m] of changes)for(const [k,[v,p]] of m){if(v)el.style.setProperty(k,v,p);else el.style.removeProperty(k);}changes.clear();}
@@ -137,12 +137,12 @@ function render(){
  if(dirty||walker)return;
  if(!cfg.enabled||cfg.blocked.includes(location.hostname)){for(const t of inline.values())removeLabel(t);inline.clear();restore();return;}
  if(!cache?.rates)return;
- for(const [n,t] of inline){if(!n.isConnected||!entries.some(e=>e.n===n)){removeLabel(t);inline.delete(n);}}
+ for(const [n,t] of inline){if(!entries.some(e=>e.key===n&&e.n.isConnected)){removeLabel(t);inline.delete(n);}}
  const groups=new Set();
  for(const e of entries){
  const v=value(e),p=e.control||e.n.parentElement;if(!v||!p||(!e.control&&p.closest('input,select,textarea,[contenteditable]')))continue;
  const r=rect(e);if(!r||r.width<=0||r.height<=0)continue;
- let t=inline.get(e.n);if(t?.isConnected){if(t.firstElementChild.textContent!==v)t.firstElementChild.textContent=v;continue;}
+ let t=inline.get(e.key);if(t?.isConnected){if(t.firstElementChild.textContent!==v)t.firstElementChild.textContent=v;if(t._lensSide)placeSide(t,e);continue;}
  const detected=e.control||groupFor(e);let g=detected||p;
 // For mixed price/description containers, locate the first line break after the price.
 let boundary=null;
@@ -156,7 +156,7 @@ if(!detected){
  re.lastIndex=0;const rest=raw.replace(re,'').replace(/[\s()/–—-]/g,'');re.lastIndex=0;
  if(!rest){boundary=br;break;}
  }
-}if(groups.has(g))continue;groups.add(g);
+}
  const st=getComputedStyle(g),parent=g.parentElement;if(!parent)continue;
  const dark=darkBackground(g),fs=Math.max(11,Math.min(14,parseFloat(getComputedStyle(p).fontSize)*.65));
  t=document.createElement('span');t.dataset.currencyLens='1';
@@ -167,26 +167,22 @@ if(!detected){
  const ancestors=[];for(let q=g;q&&q!==document.body&&ancestors.length<8;q=q.parentElement)ancestors.push({q,h:q.clientHeight,w:q.clientWidth,sh:q.scrollHeight,sw:q.scrollWidth,box:q.getBoundingClientRect().height,tail:q.lastElementChild,tailBottom:q.lastElementChild?.getBoundingClientRect().bottom,bottom:q.getBoundingClientRect().bottom});
  // Keep the complete price group intact; use a sibling for flex/grid groups.
  const position=cfg.position||'auto';
- const gr=g.getBoundingClientRect(), pr=parent.getBoundingClientRect(), ps=getComputedStyle(parent);
+ const gr=r;let host=g;while(host.parentElement&&host.parentElement!==document.body&&host.getBoundingClientRect().width<r.width+110&&!host.matches('td,th,button,a'))host=host.parentElement;const pr=host.getBoundingClientRect(), ps=getComputedStyle(host);
  const leftEdge=Math.max(0,pr.left+(parseFloat(ps.paddingLeft)||0)),rightEdge=Math.min(innerWidth,pr.right-(parseFloat(ps.paddingRight)||0));
  let leftSpace=Math.max(0,gr.left-leftEdge),rightSpace=Math.max(0,rightEdge-gr.right);
- for(const sibling of parent.children){if(sibling===g||sibling.contains(g))continue;const sr=sibling.getBoundingClientRect();if(sr.bottom<=gr.top||sr.top>=gr.bottom||!sr.width)continue;if(sr.right<=gr.left+1)leftSpace=Math.min(leftSpace,Math.max(0,gr.left-sr.right));if(sr.left>=gr.right-1)rightSpace=Math.min(rightSpace,Math.max(0,sr.left-gr.right));}
+ for(const sibling of host.children){if(sibling===g||sibling.contains(g)||sibling.contains(e.n))continue;const sr=sibling.getBoundingClientRect();if(sr.bottom<=gr.top||sr.top>=gr.bottom||!sr.width)continue;if(sr.right<=gr.left+1)leftSpace=Math.min(leftSpace,Math.max(0,gr.left-sr.right));if(sr.left>=gr.right-1)rightSpace=Math.min(rightSpace,Math.max(0,sr.left-gr.right));}
  const probe=document.createElement('span');probe.dataset.currencyLens='1';probe.style.cssText='position:absolute;visibility:hidden;white-space:nowrap;';probe.append(b.cloneNode(true));document.body.append(probe);const labelWidth=probe.getBoundingClientRect().width;probe.remove();
  const order=position==='bottom'?[]:position==='left'?['left','right']:['right','left'];
  const chosen=order.find(k=>(k==='left'?leftSpace:rightSpace)>=labelWidth+6)||'bottom';
  const side=chosen!=='bottom';
  t._lensLayout={price:e.v,currency:e.c,leftSpace,rightSpace,labelWidth,actualPosition:chosen,fallbackReason:side?null:position==='bottom'?'manual':'insufficient-space'};
 
- if(e.control){const wrap=document.createElement('span');wrap.dataset.currencyLensWrapper='1';wrap.style.cssText='display:inline-flex;flex-direction:'+(side?(chosen==='left'?'row-reverse':'row'):'column')+';align-items:center;max-width:100%;';g.before(wrap);wrap.append(g,t);t.style.setProperty('pointer-events','none','important');}else if(side){const wrap=document.createElement('span');wrap.dataset.currencyLensWrapper='1';wrap.style.cssText='display:inline-flex;flex-direction:'+(chosen==='left'?'row-reverse':'row')+';align-items:center;gap:6px;max-width:100%;vertical-align:middle;';g.before(wrap);wrap.append(g,t);t.style.setProperty('margin','0','important');}
- else if(boundary){boundary.before(t);t.style.setProperty('display','block','important');t.style.setProperty('line-height','1','important');t.style.setProperty('margin','3px 0 4px','important');t._lensBreak=boundary;t._lensBreakDisplay=[boundary.style.getPropertyValue('display'),boundary.style.getPropertyPriority('display')];boundary.style.setProperty('display','none','important');}
- else if(/flex|grid/.test(st.display)||st.display.startsWith('inline')){
- const wrap=document.createElement('span');wrap.dataset.currencyLensWrapper='1';wrap.style.cssText='display:inline-flex;flex-direction:column;align-items:inherit;max-width:100%;vertical-align:middle;';g.before(wrap);wrap.append(g,t);
- }else g.append(t);
- inline.set(e.n,t);
- for(const a of ancestors){const q=a.q,cs=getComputedStyle(q);const lost=a.tail&&a.tail!==t&&a.tail.isConnected?Math.max(0,(a.bottom-a.tailBottom)-(q.getBoundingClientRect().bottom-a.tail.getBoundingClientRect().bottom)):0; if(/hidden|clip/.test(cs.overflowY)&&(q.scrollHeight>q.clientHeight+2&&q.scrollHeight-a.sh>2||lost>3)){patch(q,'height','auto');patch(q,'min-height',Math.ceil(a.box+lost)+'px');patch(q,'max-height','none');}}
- if(ancestors.some(a=>a.q.clientWidth>0&&a.q.scrollWidth>a.q.clientWidth+3&&a.q.scrollWidth-a.sw>3)){removeLabel(t);inline.delete(e.n);if(side){const wrap=document.createElement('span');wrap.dataset.currencyLensWrapper='1';wrap.style.cssText='display:inline-flex;flex-direction:column;align-items:center;max-width:100%;vertical-align:middle;';g.before(wrap);wrap.append(g,t);t.style.setProperty('display','block','important');t.style.setProperty('margin','3px 0 0','important');t._lensLayout.actualPosition='bottom';t._lensLayout.fallbackReason='horizontal-overflow';inline.set(e.n,t);}else if(false){t.style.setProperty('display','inline-block','important');t.style.setProperty('margin','0 4px','important');g.after(t);if(ancestors.some(a=>a.q.clientWidth>0&&a.q.scrollWidth>a.q.clientWidth+3&&a.q.scrollWidth-a.sw>3)){t.remove();g.before(t);}if(ancestors.some(a=>a.q.clientWidth>0&&a.q.scrollWidth>a.q.clientWidth+3&&a.q.scrollWidth-a.sw>3))t.remove();else inline.set(e.n,t);}}
+ if(side){t.style.setProperty('position','absolute','important');t.style.setProperty('margin','0','important');t.style.setProperty('pointer-events','none','important');document.body.append(t);t._lensEntry=e;t._lensSide=chosen;placeSide(t,e);}else if(boundary){boundary.before(t);}else if(e.control){g.after(t);}else{g.append(t);}
+ inline.set(e.key,t);
+
  }
 }
+function placeSide(t,e){const r=rect(e);if(!r)return;const w=t.getBoundingClientRect().width,h=t.getBoundingClientRect().height;t.style.setProperty('left',(scrollX+(t._lensSide==='left'?r.left-w-6:r.right+6))+'px','important');t.style.setProperty('top',(scrollY+r.top+(r.height-h)/2)+'px','important');}
 function removeLabel(t){if(t._lensBreak){const [v,p]=t._lensBreakDisplay;if(v)t._lensBreak.style.setProperty('display',v,p);else t._lensBreak.style.removeProperty('display');delete t._lensBreak;}const w=t.parentElement;if(w?.dataset.currencyLensWrapper){const g=[...w.children].find(x=>x!==t);if(g)w.before(g);w.remove();}else t.remove();}
 function schedule(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;try{if(dirty&&!walker)scan();render();diagnostics.state='running';}catch(e){recordError(e);diagnostics.state='error';walker=null;}});}
 let timer;
