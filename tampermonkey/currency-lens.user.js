@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Currency Lens – TWD
 // @namespace    https://github.com/jrmzchi
-// @version      2.1.0
+// @version      2.1.1
 // @description  外幣換算台幣，依原始網頁排版自然顯示
 // @match        http://*/*
 // @match        https://*/*
@@ -95,7 +95,20 @@ function render(){
  const v=value(e),p=e.n.parentElement;if(!v||!p||p.closest('a,button,input,select,textarea,[contenteditable]'))continue;
  const r=rect(e);if(!r||r.width<=0||r.height<=0)continue;
  let t=inline.get(e.n);if(t?.isConnected){if(t.firstElementChild.textContent!==v)t.firstElementChild.textContent=v;continue;}
- const detected=groupFor(e);const g=detected||p;if(groups.has(g))continue;groups.add(g);
+ const detected=groupFor(e);let g=detected||p;
+// For mixed price/description containers, locate the first line break after the price.
+let boundary=null;
+if(!detected){
+ const end=e.endNode||e.n;
+ const rr=rect(e);
+ for(const br of g.querySelectorAll('br')){
+ if(!(end.compareDocumentPosition(br)&Node.DOCUMENT_POSITION_FOLLOWING))continue;
+ const before=document.createRange();before.setStart(e.n,e.start);before.setEndBefore(br);
+ const raw=before.toString().trim().replace(/\s*([.,])\s*(?=\d)/g,'$1').replace(/(\d)(?=[$€£¥])/g,'$1 ');
+ re.lastIndex=0;const rest=raw.replace(re,'').replace(/[\s()/–—-]/g,'');re.lastIndex=0;
+ if(!rest){boundary=br;break;}
+ }
+}if(groups.has(g))continue;groups.add(g);
  const st=getComputedStyle(g),parent=g.parentElement;if(!parent)continue;
  const dark=darkBackground(g),fs=Math.max(11,Math.min(14,parseFloat(getComputedStyle(p).fontSize)*.65));
  t=document.createElement('span');t.dataset.currencyLens='1';
@@ -105,8 +118,9 @@ function render(){
  t.append(b);
  const ancestors=[];for(let q=g;q&&q!==document.body&&ancestors.length<8;q=q.parentElement)ancestors.push({q,h:q.clientHeight,w:q.clientWidth,sh:q.scrollHeight,sw:q.scrollWidth});
  // Keep the complete price group intact; use a sibling for flex/grid groups.
- const position=cfg.position||'auto'; const side=position==='left'||position==='right'||(position==='auto'&&!detected);
+ const position=cfg.position||'auto'; const side=position==='left'||position==='right'||(position==='auto'&&!detected&&!boundary);
  if(side){t.style.setProperty('display','inline-block','important');t.style.setProperty('margin','0 4px','important');if(position==='left')g.before(t);else g.after(t);}
+ else if(boundary){boundary.before(t);t.style.setProperty('display','block','important');t.style.setProperty('line-height','1','important');}
  else if(/flex|grid/.test(st.display)||st.display.startsWith('inline')){
  const wrap=document.createElement('span');wrap.dataset.currencyLensWrapper='1';wrap.style.cssText='display:inline-flex;flex-direction:column;align-items:inherit;max-width:100%;vertical-align:middle;';g.before(wrap);wrap.append(g,t);
  }else g.append(t);
