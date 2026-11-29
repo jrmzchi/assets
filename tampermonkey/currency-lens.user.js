@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Currency Lens – TWD
 // @namespace    https://github.com/jrmzchi
-// @version      2.2.2
+// @version      2.2.3
 // @description  外幣換算台幣，依原始網頁排版自然顯示
 // @match        http://*/*
 // @match        https://*/*
@@ -20,17 +20,36 @@
 
 const diagnostics={errors:[],state:'starting'};
 function report(){
- let data={version:'2.2.2',page:location.origin+location.pathname,browser:navigator.userAgent,viewport:[innerWidth,innerHeight],state:diagnostics.state,errors:diagnostics.errors};
+ let data={version:'2.2.3',page:location.origin+location.pathname,browser:navigator.userAgent,viewport:[innerWidth,innerHeight],state:diagnostics.state,errors:diagnostics.errors};
  try{Object.assign(data,{position:cfg.position||'auto',enabled:cfg.enabled,rateDate:cache?.updated,detected:entries.length,labels:inline.size});}catch(e){data.detailError=String(e);}
- try{const rows=[];const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())&&rows.length<100){const p=n.parentElement;if(!p||p.closest('script,style,noscript,textarea,input,[contenteditable],[data-currency-lens],svg'))continue;const m=n.data.match(/(?:[$€£¥]\s*\d[\d.,]*|\d[\d.,]*\s*(?:€|USD|EUR|GBP|JPY))/g);if(!m||!p.getClientRects().length)continue;const el=p.closest('a,button,[role="button"]')||p;const describe=q=>({tag:q.tagName,classes:(q.getAttribute('class')||'').slice(0,160),display:getComputedStyle(q).display,decoration:getComputedStyle(q).textDecorationLine,width:q.clientWidth,height:q.clientHeight});rows.push({prices:m,element:describe(el),parent:el.parentElement?describe(el.parentElement):null});}data.prices=rows;data.controls=[...document.querySelectorAll('button,a,label,[role="button"]')].filter(q=>q.getClientRects().length).slice(0,150).map(q=>({tag:q.tagName,classes:q.className?.toString().slice(0,120),text:q.textContent.trim().slice(0,80),before:getComputedStyle(q,'::before').content,after:getComputedStyle(q,'::after').content,price:q.getAttribute('data-price')})).filter(q=>/[€$£¥]|\d/.test([q.text,q.before,q.after,q.price].join(' ')));}catch(e){data.scanError=String(e);}
+ try{const rows=[];const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())&&rows.length<100){const p=n.parentElement;if(!p||p.closest('script,style,noscript,textarea,input,[contenteditable],[data-currency-lens],svg'))continue;const m=n.data.match(/(?:[$€£¥]\s*\d[\d.,]*|\d[\d.,]*\s*(?:€|USD|EUR|GBP|JPY))/g);if(!m||!p.getClientRects().length)continue;const el=p.closest('a,button,[role="button"]')||p;const describe=q=>({tag:q.tagName,classes:(q.getAttribute('class')||'').slice(0,160),display:getComputedStyle(q).display,decoration:getComputedStyle(q).textDecorationLine,width:q.clientWidth,height:q.clientHeight});rows.push({prices:m,element:describe(el),parent:el.parentElement?describe(el.parentElement):null});}data.prices=rows;data.controls=[...document.querySelectorAll('button,a,label,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],[data-price]')].filter(q=>q.getClientRects().length).map(q=>({tag:q.tagName,classes:q.className?.toString().slice(0,120),text:(q instanceof HTMLInputElement?q.value:q.textContent.trim()).slice(0,80),before:getComputedStyle(q,'::before').content,after:getComputedStyle(q,'::after').content,price:q.getAttribute('data-price')})).filter(q=>/[€$£¥]|\d/.test([q.text,q.before,q.after,q.price].join(' '))).slice(0,150);}catch(e){data.scanError=String(e);}
  const t=JSON.stringify(data,null,2);
- const panel=document.createElement('div');panel.style.cssText='position:fixed;inset:8%;z-index:2147483647;background:white;color:black;padding:12px;display:flex;flex-direction:column;gap:8px;border:1px solid gray;';
+ document.querySelector('[data-lens-report]')?.remove();const panel=document.createElement('div');panel.dataset.lensReport='1';panel.dataset.currencyLens='1';panel.style.cssText='position:fixed;inset:8%;z-index:2147483647;background:white;color:black;padding:12px;display:flex;flex-direction:column;gap:8px;border:1px solid gray;';
  const area=document.createElement('textarea');area.value=t;area.readOnly=true;area.style.cssText='flex:1;min-height:0;width:100%;font:12px monospace;color:black;background:white;';
  const copy=document.createElement('button');copy.textContent='複製報告';copy.onclick=async()=>{area.focus();area.select();try{await navigator.clipboard.writeText(t);copy.textContent='已複製';}catch{try{if(document.execCommand('copy'))copy.textContent='已複製';else copy.textContent='請長按手動複製';}catch{copy.textContent='請長按手動複製';}}};
  const close=document.createElement('button');close.textContent='關閉';close.onclick=()=>panel.remove();panel.append(area,copy,close);document.body.append(panel);
 }
 GM_registerMenuCommand('產生診斷報告',report);
 function recordError(e){diagnostics.errors.push(String(e));if(diagnostics.errors.length>10)diagnostics.errors.shift();}
+
+
+function mountReportButton(){
+ if(document.querySelector('[data-lens-report-button]')||!GM_getValue('reportButton',true))return;
+ const b=document.createElement('button');b.type='button';b.dataset.lensReportButton='1';b.dataset.currencyLens='1';b.setAttribute('aria-label','Currency Lens 診斷報告');b.title='診斷報告（長按拖曳）';b.textContent='☷';
+ b.style.cssText='all:initial;position:fixed;right:12px;bottom:calc(80px + env(safe-area-inset-bottom, 0px));width:36px;height:36px;display:grid;place-items:center;background:#343a40;color:white;border-radius:50%;font:24px system-ui;opacity:.6;z-index:2147483646;touch-action:none;cursor:pointer;';
+ document.body.append(b);
+ const clamp=(x,y)=>{b.style.left=Math.max(0,Math.min(innerWidth-36,x))+'px';b.style.top=Math.max(0,Math.min(innerHeight-36,y))+'px';b.style.right='auto';b.style.bottom='auto';};
+ const pos=GM_getValue('reportButtonPos',null);if(pos)clamp(pos.x,pos.y);
+ let start=null,drag=false;
+ b.addEventListener('pointerdown',e=>{const r=b.getBoundingClientRect();start={x:e.clientX,y:e.clientY,l:r.left,t:r.top,time:Date.now()};drag=false;b.setPointerCapture(e.pointerId);});
+ b.addEventListener('pointermove',e=>{if(!start)return;if(Date.now()-start.time>350&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>5)drag=true;if(drag)clamp(start.l+e.clientX-start.x,start.t+e.clientY-start.y);});
+ b.addEventListener('pointerup',()=>{if(drag){const r=b.getBoundingClientRect();GM_setValue('reportButtonPos',{x:r.left,y:r.top});}start=null;});
+ b.addEventListener('pointercancel',()=>{start=null;drag=false;});
+ b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(!drag)report();drag=false;});
+ addEventListener('resize',()=>{if(b.style.left){const r=b.getBoundingClientRect();clamp(r.left,r.top);}});
+}
+GM_registerMenuCommand('顯示／隱藏網頁報告鍵',()=>{const on=!GM_getValue('reportButton',true);GM_setValue('reportButton',on);if(on)mountReportButton();else document.querySelector('[data-lens-report-button]')?.remove();});
+try{mountReportButton();}catch(e){recordError(e);}
 
 const get=(k,d)=>GM_getValue(k,d), set=(k,v)=>GM_setValue(k,v);
 let cfg=get('settings',{enabled:true,mode:'auto',fee:0,sites:{},blocked:[]});if(cfg.mode==='hover')cfg.mode='auto';
@@ -79,9 +98,9 @@ function scan(){
 }
 
 function scanControls(){
- for(const el of document.querySelectorAll('button,a,label,[role="button"]')){
+ for(const el of document.querySelectorAll('button,a,label,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],[data-price]')){
  if(!el.getClientRects().length||el.closest('[data-currency-lens],[contenteditable]')||struck(el))continue;
- const raw=el.textContent.trim();const candidates=[raw,el.getAttribute('data-price'),el.getAttribute('aria-label'),getComputedStyle(el,'::before').content,getComputedStyle(el,'::after').content].filter(Boolean);
+ const raw=el.textContent.trim();const candidates=[raw,el instanceof HTMLInputElement?el.value:null,el.getAttribute('data-price'),el.getAttribute('aria-label'),getComputedStyle(el,'::before').content,getComputedStyle(el,'::after').content].filter(Boolean);
  for(let str of candidates){
  str=str.trim().replace(/^["']|["']$/g,'').trim();
  const rx=new RegExp(re.source,'u');const m=rx.exec(str);if(!m||m[0]!==str)continue;
@@ -121,7 +140,7 @@ function render(){
  for(const [n,t] of inline){if(!n.isConnected||!entries.some(e=>e.n===n)){removeLabel(t);inline.delete(n);}}
  const groups=new Set();
  for(const e of entries){
- const v=value(e),p=e.control||e.n.parentElement;if(!v||!p||p.closest('input,select,textarea,[contenteditable]'))continue;
+ const v=value(e),p=e.control||e.n.parentElement;if(!v||!p||(!e.control&&p.closest('input,select,textarea,[contenteditable]')))continue;
  const r=rect(e);if(!r||r.width<=0||r.height<=0)continue;
  let t=inline.get(e.n);if(t?.isConnected){if(t.firstElementChild.textContent!==v)t.firstElementChild.textContent=v;continue;}
  const detected=e.control||groupFor(e);let g=detected||p;
