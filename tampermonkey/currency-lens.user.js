@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Currency Lens – TWD
 // @namespace    https://github.com/jrmzchi
-// @version      1.0.6
-// @description  外幣換算台幣，不改動原始網頁排版
+// @version      1.1.0
+// @description  外幣換算台幣，依原始網頁排版自然顯示
 // @match        http://*/*
 // @match        https://*/*
 // @noframes
@@ -18,14 +18,9 @@
 (function(){
 'use strict';
 const get=(k,d)=>GM_getValue(k,d), set=(k,v)=>GM_setValue(k,v);
-let cfg=get('settings',{enabled:true,mode:'auto',fee:0,sites:{},blocked:[]});
+let cfg=get('settings',{enabled:true,mode:'auto',fee:0,sites:{},blocked:[]});if(cfg.mode==='hover')cfg.mode='auto';
 const inline=new Map();
 let cache=get('rates',null), entries=[], dirty=true, pending=false, walker=null;
-const host=document.createElement('div');
-host.style.cssText='all:initial!important;position:fixed!important;inset:0!important;z-index:2147483646!important;pointer-events:none!important;overflow:hidden!important;';
-const root=host.attachShadow({mode:'closed'});
-const layer=document.createElement('div'); root.append(layer);
-document.documentElement.append(host);
 const symbols={'US$':'USD','HK$':'HKD','AU$':'AUD','A$':'AUD','CA$':'CAD','C$':'CAD','S$':'SGD','SG$':'SGD','NZ$':'NZD','JP¥':'JPY','CN¥':'CNY','€':'EUR','£':'GBP','₩':'KRW','₺':'TRY','₽':'RUB','₹':'INR','฿':'THB','₫':'VND','Rp':'IDR','RM':'MYR','RMB':'CNY','円':'JPY','TL':'TRY','NT$':'TWD','新台幣':'TWD','台幣':'TWD','人民币':'CNY','人民幣':'CNY'};
 const codes='USD EUR GBP JPY CNY HKD KRW TRY RUB INR AUD CAD SGD THB VND IDR MYR NZD CHF SEK NOK DKK PLN CZK HUF BRL MXN ZAR AED SAR PHP TWD ILS UAH CLP COP ARS PEN BHD KWD QAR OMR EGP PKR BDT LKR KZT RON BGN ISK'.split(' ');
 const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
@@ -69,44 +64,36 @@ function scan(){
 }
 function rect(e){try{if(!e.n.isConnected)return null;const r=document.createRange();r.setStart(e.n,e.start);r.setEnd(e.endNode||e.n,e.end);return r.getBoundingClientRect();}catch{return null;}}
 function value(e){const rate=cache?.rates?.[e.c];return rate>0?'≈ '+(cfg.mode==='minimal'?'':'NT$')+Math.round(e.v/rate*(1+cfg.fee/100)).toLocaleString('en-US'):null;}
-function label(e,r,x,y){const t=document.createElement('span');t.textContent=value(e);t.style.cssText='position:absolute;white-space:nowrap;font:11px/16px system-ui,sans-serif;color:#fff;background:rgba(45,45,45,.85);border-radius:4px;padding:0 4px;pointer-events:none;left:'+x+'px;top:'+y+'px;';layer.append(t);return t;}
-function fallback(e){
- const anchor=e.endNode||e.n,p=anchor.parentElement;if(!p||p.closest('a,button,input,select,textarea,[contenteditable]')||e.end!==anchor.length)return;
- let t=inline.get(e.n);if(t?.isConnected){if(t.textContent!==value(e))t.textContent=value(e);return;}
- t=document.createElement('span');t.dataset.currencyLens='1';t.style.cssText='display:block!important;width:max-content!important;max-width:100%!important;white-space:nowrap!important;font:11px/16px system-ui,sans-serif!important;color:white!important;background:#484848!important;border-radius:4px!important;padding:0 4px!important;margin:2px 3px!important;vertical-align:middle!important;pointer-events:none!important;';t.textContent=value(e);let group=p;while(group.parentElement&&group.parentElement!==document.body&&getComputedStyle(group).display.startsWith('inline')&&!group.parentElement.matches('a,button,td,li'))group=group.parentElement; if(group===p&&getComputedStyle(p).display.startsWith('inline'))p.after(t);else group.append(t);inline.set(e.n,t);
-}
 function render(){
- layer.replaceChildren();for(const [n,t] of inline){if(!n.isConnected||!cfg.enabled||cfg.blocked.includes(location.hostname)||cfg.mode==='hover'||(!dirty&&!entries.some(e=>e.n===n))){t.remove();inline.delete(n);}}if(!cfg.enabled||cfg.blocked.includes(location.hostname)||!cache?.rates||cfg.mode==='hover')return;
- const used=[];
- for(const e of entries){if(!value(e))continue;if(inline.get(e.n)?.isConnected){fallback(e);continue;}const r=rect(e);if(!r||r.width<=0||r.height<=0||r.bottom<0||r.top>innerHeight||r.right<0||r.left>innerWidth)continue;
- const p=e.n.parentElement,style=getComputedStyle(p);if(style.visibility!=='visible'||style.display==='none')continue;
- const t=label(e,r,r.right+4,r.top);const w=t.offsetWidth,h=t.offsetHeight;
- let ok=false;
- for(const [x,y] of [[r.right+4,r.top+(r.height-h)/2],[r.left-w-4,r.top+(r.height-h)/2],[r.right-w,r.bottom+2],[r.right-w,r.top-h-2]]){
- if(x<0||x+w>innerWidth||y<0||y+h>innerHeight)continue;
- const points=[[x+1,y+1],[x+w/2,y+h/2],[x+w-1,y+h-1]];
- // Conservative: only use space inside the original text element, outside all its text rectangles.
- const block=p.closest('td,li,div,section,article')||p; const pr=block.getBoundingClientRect();if(x<pr.left||x+w>pr.right||y<pr.top||y+h>pr.bottom)continue;
- const range=document.createRange();range.selectNodeContents(block);
- const overlaps=b=>x<b.right&&x+w>b.left&&y<b.bottom&&y+h>b.top;
- const tw=document.createTreeWalker(block,NodeFilter.SHOW_TEXT);let tn,collision=false;while((tn=tw.nextNode())){if(!tn.data.trim())continue;const tr=document.createRange();tr.selectNodeContents(tn);if([...tr.getClientRects()].some(overlaps)){collision=true;break;}}if(collision||used.some(overlaps))continue;
- if(points.some(([a,b])=>{const hit=document.elementFromPoint(a,b);return !hit||!block.contains(hit)||!!hit.closest('button,input,select,textarea,a');}))continue;
- t.style.left=x+'px';t.style.top=y+'px';used.push({left:x,right:x+w,top:y,bottom:y+h});ok=true;break;
+ for(const [n,t] of inline){if(!n.isConnected||!cfg.enabled||cfg.blocked.includes(location.hostname)||(!dirty&&!entries.some(e=>e.n===n))){t.remove();inline.delete(n);}}
+ if(!cfg.enabled||cfg.blocked.includes(location.hostname)||!cache?.rates)return;
+ for(const e of entries){
+ const v=value(e),anchor=e.endNode||e.n,p=anchor.parentElement;
+ if(!v||!p||!anchor.isConnected||p.closest('a,button,input,select,textarea,[contenteditable]'))continue;
+ const r=rect(e);if(!r||r.width<=0||r.height<=0||r.bottom<0||r.top>innerHeight)continue;
+ let t=inline.get(e.n);if(t?.isConnected){if(t.textContent!==v)t.textContent=v;continue;}
+ if(e.end!==anchor.length)continue;
+ t=document.createElement('span');t.dataset.currencyLens='1';
+ t.style.cssText='display:inline-block!important;font-family:inherit!important;font-size:0.72em!important;font-weight:normal!important;line-height:1.3!important;color:inherit!important;opacity:0.72!important;text-decoration:none!important;white-space:nowrap!important;margin-inline-start:0.3em!important;vertical-align:baseline!important;max-width:100%!important;';
+ t.textContent=v;
+ let group=p;while(group.parentElement&&group.parentElement!==document.body&&getComputedStyle(group).display.startsWith('inline')&&group.parentElement.textContent.trim()===group.textContent.trim())group=group.parentElement;
+ const parent=group.parentElement;
+ if(parent&&getComputedStyle(group).display.startsWith('inline')&&group.textContent.trim()===anchor.textContent.trim())group.after(t);else anchor.after(t);
+ inline.set(e.n,t);
+ const box=p.closest('td,li,div,section,article')||p;
+ if(box.scrollWidth>box.clientWidth+2||t.getBoundingClientRect().right>box.getBoundingClientRect().right+2){
+ t.style.setProperty('display','block','important');t.style.setProperty('margin-inline-start','0','important');
+ const holder=t.parentElement;if(holder&&getComputedStyle(holder).whiteSpace==='nowrap')holder.style.setProperty('white-space','normal','important');
  }
- if(!ok){t.remove();fallback(e);}if(used.length>=150)break;
  }
 }
 function schedule(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;if(dirty&&!walker)scan();render();});}
 let timer;
 new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{walker=null;dirty=true;schedule();},250);}).observe(document.body||document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden']});
 addEventListener('scroll',schedule,{passive:true,capture:true});addEventListener('resize',schedule,{passive:true});
-let tip;
-function showAt(x,y){if(!cfg.enabled||cfg.blocked.includes(location.hostname))return;tip?.remove();for(const e of entries){const r=rect(e);if(r&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom&&value(e)){tip=label(e,r,Math.max(0,Math.min(r.left,innerWidth-110)),Math.max(0,r.top-20));break;}}}
-addEventListener('pointerup',e=>showAt(e.clientX,e.clientY),{passive:true});
-let hoverTimer;addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;clearTimeout(hoverTimer);hoverTimer=setTimeout(()=>showAt(e.clientX,e.clientY),350);},{passive:true});
 function save(){for(const t of inline.values())t.remove();inline.clear();set('settings',cfg);dirty=true;walker=null;schedule();}
 GM_registerMenuCommand('開關換算',()=>{cfg.enabled=!cfg.enabled;save();});
-GM_registerMenuCommand('切換顯示模式',()=>{cfg.mode=({auto:'hover',hover:'minimal',minimal:'auto'})[cfg.mode]||'auto';save();});
+GM_registerMenuCommand('切換 NT$ 前綴',()=>{cfg.mode=cfg.mode==='minimal'?'auto':'minimal';save();});
 GM_registerMenuCommand('設定本站貨幣（USD / JPY 等）',()=>{const c=prompt('本站貨幣代碼，留空清除',cfg.sites[location.hostname]||'');if(c===null)return;if(!c.trim())delete cfg.sites[location.hostname];else if(codes.includes(c.trim().toUpperCase()))cfg.sites[location.hostname]=c.trim().toUpperCase();save();});
 GM_registerMenuCommand('本站啟用／停用',()=>{const h=location.hostname;cfg.blocked=cfg.blocked.includes(h)?cfg.blocked.filter(x=>x!==h):[...cfg.blocked,h];save();});
 GM_registerMenuCommand('海外手續費 %',()=>{const s=prompt('手續費百分比',cfg.fee);if(s!==null&&Number.isFinite(Number(s))&&Number(s)>=0&&Number(s)<=20){cfg.fee=Number(s);save();}});
