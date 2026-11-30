@@ -102,7 +102,7 @@ function twinOf(n,str){
  const h=n.parentElement,r=h.getBoundingClientRect();
  if(r.width>2||r.height>2||!/^(absolute|fixed)$/.test(getComputedStyle(h).position))return;
  const d=str.replace(/\D/g,'');
- for(let q=h,i=0;q&&q!==document.body&&i<3;q=q.parentElement,i++)for(const s of q.parentElement?.children||[])
+ for(let q=h,i=0;q&&q!==document.body&&i<1;q=q.parentElement,i++)for(const s of q.parentElement?.children||[])
  if(s!==q&&s.getAttribute('aria-hidden')==='true'&&s.textContent.replace(/\D/g,'')===d&&s.getClientRects().length)return struck(s)?null:s;
 }
 function overTexts(t){
@@ -112,6 +112,8 @@ function overTexts(t){
  while((n=w.nextNode())&&c++<400){if(!n.data.trim()||n.parentElement.closest('[data-currency-lens]'))continue;const q=document.createRange();q.selectNodeContents(n);for(const f of q.getClientRects())if(overlap(b,f))return true;}
  return false;
 }
+// A hung label must stay inside the price's own block, or it lands on a neighbouring column.
+function inBox(el,g){let q=g;while(q&&q!==document.body&&/^inline/.test(getComputedStyle(q).display))q=q.parentElement;const o=q.getBoundingClientRect(),r=el.getBoundingClientRect();return r.left>=o.left-1&&r.right<=o.right+1;}
 function scanControls(){
  for(const el of document.querySelectorAll('button,a,label,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],[data-price]')){
  if(!visible(el)||!el.getClientRects().length||el.closest('[data-currency-lens],[contenteditable]')||struck(el))continue;
@@ -168,7 +170,7 @@ function render(){
  for(const e of entries){
  const v=value(e),p=e.control||e.n.parentElement,r=rect(e);
  if(!v||!p||!r||!visible(p,!e.anchor)||r.width<=0||r.height<=0){inline.get(e.key)?.remove();inline.delete(e.key);continue;}
- let t=inline.get(e.key);if(t?.isConnected){t._lensEntry=e;if(t.firstElementChild.textContent!==v)t.firstElementChild.textContent=v;continue;}
+ let t=inline.get(e.key);if(t?.isConnected){t._lensEntry=e;if(t.firstElementChild.textContent!==v){if(t._hung){removeLabel(t);inline.delete(e.key);t=null;}else t.firstElementChild.textContent=v;}if(t)continue;}
  if(failures.has(e.key))continue;
  const g=e.control||groupFor(e)||p, st=getComputedStyle(g), parent=g.parentElement;if(!parent)continue;
  const dark=darkBackground(g),fs=Math.max(11,Math.min(14,parseFloat(getComputedStyle(p).fontSize)*.65));
@@ -189,7 +191,7 @@ function render(){
  // Side placement participates in normal text flow, not a viewport overlay.
  const pure=priceOnly(g), normal=!/flex|grid|contents/.test(st.display), sameNode=!e.control&&(e.endNode||e.n)===e.n;
  const last=sameNode&&e.end===e.n.length&&e.n===g.lastChild;
- if(pos!=='bottom'&&(e.anchor?/^inline/.test(st.display):normal&&last&&(pure||g===p))){
+ if(pos!=='bottom'&&normal&&last&&(pure||g===p)){
  const before=rect(e);
  t.style.cssText=base+'display:inline-block!important;vertical-align:middle!important;margin:0 0 0 6px!important;';
  if(pos==='left'&&pure){t.style.setProperty('margin','0 6px 0 0','important');g.prepend(t);mode='left';}else{g.append(t);mode='right';}
@@ -197,13 +199,14 @@ function render(){
  else if(before&&Math.abs(a.left-before.left)>1){
  // The label pushed a centered/right-aligned price: hang it beside the price with zero net width instead.
  t.style.setProperty(mode==='left'?'margin-left':'margin-right',-(z.width+6)+'px','important');
- const a2=rect(e);if(!a2||Math.abs(a2.left-before.left)>1||collision(t,e)||overTexts(t)){reason='side-shift';mode='bottom';}
+ const a2=rect(e);if(!a2||Math.abs(a2.left-before.left)>1||collision(t,e)||overTexts(t)||!inBox(b,g)){reason='side-shift';mode='bottom';}else t._hung=true;
  }
  }else reason=pos==='bottom'?'manual':'unsafe-inline-anchor';
  if(mode==='bottom'&&!bottom()){failures.set(e.key,{price:e.v,currency:e.c,reason:'unsafe-container',source:pathOf(p)});continue;}
  let issue=collision(t,e);
  // A control too small to hold the label inside (e.g. a 72px button): put it beside the control.
- if(issue&&e.control&&!g.matches('input')&&t.parentElement===g){t.remove();g.after(t);issue=collision(t,e);}
+ const txt=s=>s?.nodeType===3&&s.data.trim();
+ if(issue&&e.control&&!g.matches('input')&&t.parentElement===g&&!/grid/.test(getComputedStyle(parent).display)&&!txt(g.previousSibling)&&!txt(g.nextSibling)){t.remove();g.after(t);issue=collision(t,e);}
  if(issue){t.remove();failures.set(e.key,{price:e.v,currency:e.c,reason:issue,source:pathOf(p)});continue;}
  t._lensLayout={price:e.v,currency:e.c,actualPosition:mode,fallbackReason:reason,renderMode:'normal-flow'};inline.set(e.key,t);
  }
