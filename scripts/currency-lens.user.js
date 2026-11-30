@@ -13,8 +13,8 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
 // @connect      open.er-api.com
-// @updateURL    https://raw.githubusercontent.com/jrmzchi/assets/main/tampermonkey/currency-lens.user.js
-// @downloadURL  https://raw.githubusercontent.com/jrmzchi/assets/main/tampermonkey/currency-lens.user.js
+// @updateURL    https://raw.githubusercontent.com/jrmzchi/assets/main/scripts/currency-lens.user.js
+// @downloadURL  https://raw.githubusercontent.com/jrmzchi/assets/main/scripts/currency-lens.user.js
 // ==/UserScript==
 (function(){
 'use strict';
