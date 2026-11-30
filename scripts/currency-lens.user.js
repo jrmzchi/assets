@@ -102,18 +102,19 @@ function twinOf(n,str){
  const h=n.parentElement,r=h.getBoundingClientRect();
  if(r.width>2||r.height>2||!/^(absolute|fixed)$/.test(getComputedStyle(h).position))return;
  const d=str.replace(/\D/g,'');
- for(let q=h,i=0;q&&q!==document.body&&i<1;q=q.parentElement,i++)for(const s of q.parentElement?.children||[])
- if(s!==q&&s.getAttribute('aria-hidden')==='true'&&s.textContent.replace(/\D/g,'')===d&&s.getClientRects().length)return struck(s)?null:s;
+ // Only a direct sibling twin is labelled; a struck twin at any of 3 levels means "do not label".
+ for(let q=h,i=0;q&&q!==document.body&&i<3;q=q.parentElement,i++)for(const s of q.parentElement?.children||[])
+ if(s!==q&&s.getAttribute('aria-hidden')==='true'&&s.textContent.replace(/\D/g,'')===d&&s.getClientRects().length){const st=struck(s);if(st)return null;if(i===0)return s;}
 }
 function overTexts(t){
  const b=t.firstElementChild.getBoundingClientRect();
- let box=t.parentElement;while(box&&box!==document.body&&/^inline/.test(getComputedStyle(box).display))box=box.parentElement;
+ let box=t.parentElement;while(box&&box!==document.body&&/^(inline|contents)/.test(getComputedStyle(box).display))box=box.parentElement;
  const w=document.createTreeWalker(box||document.body,NodeFilter.SHOW_TEXT);let n,c=0;
  while((n=w.nextNode())&&c++<400){if(!n.data.trim()||n.parentElement.closest('[data-currency-lens]'))continue;const q=document.createRange();q.selectNodeContents(n);for(const f of q.getClientRects())if(overlap(b,f))return true;}
  return false;
 }
 // A hung label must stay inside the price's own block, or it lands on a neighbouring column.
-function inBox(el,g){let q=g;while(q&&q!==document.body&&/^inline/.test(getComputedStyle(q).display))q=q.parentElement;const o=q.getBoundingClientRect(),r=el.getBoundingClientRect();return r.left>=o.left-1&&r.right<=o.right+1;}
+function inBox(el,g){let q=g;while(q&&q!==document.body&&/^(inline|contents)/.test(getComputedStyle(q).display))q=q.parentElement;const o=q.getBoundingClientRect(),r=el.getBoundingClientRect();return r.left>=o.left-1&&r.right<=o.right+1;}
 function scanControls(){
  for(const el of document.querySelectorAll('button,a,label,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],[data-price]')){
  if(!visible(el)||!el.getClientRects().length||el.closest('[data-currency-lens],[contenteditable]')||struck(el))continue;
@@ -205,8 +206,9 @@ function render(){
  if(mode==='bottom'&&!bottom()){failures.set(e.key,{price:e.v,currency:e.c,reason:'unsafe-container',source:pathOf(p)});continue;}
  let issue=collision(t,e);
  // A control too small to hold the label inside (e.g. a 72px button): put it beside the control.
- const txt=s=>s?.nodeType===3&&s.data.trim();
- if(issue&&e.control&&!g.matches('input')&&t.parentElement===g&&!/grid/.test(getComputedStyle(parent).display)&&!txt(g.previousSibling)&&!txt(g.nextSibling)){t.remove();g.after(t);issue=collision(t,e);}
+ // Only where a sibling label cannot re-flow surrounding text: a flex row, or the anchored (aria-hidden twin) case.
+ const pd=getComputedStyle(parent).display;
+ if(issue&&e.control&&!g.matches('input')&&t.parentElement===g&&(/flex/.test(pd)||e.anchor)&&!/grid/.test(pd)){t.remove();g.after(t);issue=collision(t,e);}
  if(issue){t.remove();failures.set(e.key,{price:e.v,currency:e.c,reason:issue,source:pathOf(p)});continue;}
  t._lensLayout={price:e.v,currency:e.c,actualPosition:mode,fallbackReason:reason,renderMode:'normal-flow'};inline.set(e.key,t);
  }
