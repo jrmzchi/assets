@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Currency Lens – TWD
 // @namespace    https://github.com/jrmzchi
-// @version      2.3.3
+// @version      2.3.4
 // @description  外幣換算台幣，依原始網頁排版自然顯示
 // @match        http://*/*
 // @match        https://*/*
@@ -21,7 +21,7 @@
 
 const diagnostics={errors:[],state:'starting'};
 function report(){
- let data={version:'2.3.3',page:location.origin+location.pathname,browser:navigator.userAgent,viewport:[innerWidth,innerHeight],state:diagnostics.state,errors:diagnostics.errors};
+ let data={version:'2.3.4',page:location.origin+location.pathname,browser:navigator.userAgent,viewport:[innerWidth,innerHeight],state:diagnostics.state,errors:diagnostics.errors};
  try{Object.assign(data,{position:cfg.position||'auto',enabled:cfg.enabled,rateDate:cache?.updated,detected:entries.length,labels:inline.size});}catch(e){data.detailError=String(e);}
  try{const rows=[];const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())&&rows.length<100){const p=n.parentElement;if(!p||p.closest('script,style,noscript,textarea,input,[contenteditable],[data-currency-lens],svg'))continue;const m=n.data.match(/(?:[$€£¥]\s*\d[\d.,]*|\d[\d.,]*\s*(?:€|USD|EUR|GBP|JPY))/g);if(!m||!p.getClientRects().length)continue;const el=p.closest('a,button,[role="button"]')||p;const describe=q=>({tag:q.tagName,classes:(q.getAttribute('class')||'').slice(0,160),display:getComputedStyle(q).display,decoration:getComputedStyle(q).textDecorationLine,width:q.clientWidth,height:q.clientHeight});rows.push({prices:m,element:describe(el),parent:el.parentElement?describe(el.parentElement):null});}data.layout=detailedLayout();data.failures=[...failures.values()].slice(0,100);data.history=history;data.stats=stats;data.visualViewport=window.visualViewport?{width:visualViewport.width,height:visualViewport.height,offsetTop:visualViewport.offsetTop,offsetLeft:visualViewport.offsetLeft,scale:visualViewport.scale}:null;data.prices=rows;data.controls=[...document.querySelectorAll('button,a,label,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],[data-price]')].filter(q=>q.getClientRects().length).map(q=>({tag:q.tagName,classes:q.className?.toString().slice(0,120),text:(q instanceof HTMLInputElement?'':(q.textContent.match(/(?:[$€£¥]\s*\d[\d.,]*|\d[\d.,]*\s*(?:USD|EUR|GBP|JPY))/g)||[]).join(' ')).slice(0,80),before:getComputedStyle(q,'::before').content,after:getComputedStyle(q,'::after').content,price:q.getAttribute('data-price')})).filter(q=>/[€$£¥]|\d/.test([q.text,q.before,q.after,q.price].join(' '))).slice(0,150);}catch(e){data.scanError=String(e);}
  const t=JSON.stringify(data,null,2);
@@ -208,6 +208,8 @@ function render(){
  }else reason=pos==='bottom'?'manual':'unsafe-inline-anchor';
  if(mode==='bottom'&&!bottom()){failures.set(e.key,{price:e.v,currency:e.c,reason:'unsafe-container',source:pathOf(p)});continue;}
  let issue=collision(t,e);
+ // Big line-height:1 prices: the text box sticks out of the line box, so the 4px margin lands inside it. Push the label clear instead of dropping it.
+ if(issue==='price-overlap'&&mode==='bottom'&&!e.control){const o=rect(e).bottom-t.firstElementChild.getBoundingClientRect().top;if(o>0&&o<=12){t.style.setProperty('margin-top',Math.ceil(o)+6+'px','important');issue=collision(t,e);}}
  // A control too small to hold the label inside (e.g. a 72px button): put it beside the control.
  // Only where a sibling label cannot re-flow surrounding text: a flex row, or the anchored (aria-hidden twin) case.
  const pd=getComputedStyle(parent).display;
