@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Currency Lens – TWD
 // @namespace    https://github.com/jrmzchi
-// @version      2.3.1
+// @version      2.3.2
 // @description  外幣換算台幣，依原始網頁排版自然顯示
 // @match        http://*/*
 // @match        https://*/*
@@ -21,7 +21,7 @@
 
 const diagnostics={errors:[],state:'starting'};
 function report(){
- let data={version:'2.3.1',page:location.origin+location.pathname,browser:navigator.userAgent,viewport:[innerWidth,innerHeight],state:diagnostics.state,errors:diagnostics.errors};
+ let data={version:'2.3.2',page:location.origin+location.pathname,browser:navigator.userAgent,viewport:[innerWidth,innerHeight],state:diagnostics.state,errors:diagnostics.errors};
  try{Object.assign(data,{position:cfg.position||'auto',enabled:cfg.enabled,rateDate:cache?.updated,detected:entries.length,labels:inline.size});}catch(e){data.detailError=String(e);}
  try{const rows=[];const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())&&rows.length<100){const p=n.parentElement;if(!p||p.closest('script,style,noscript,textarea,input,[contenteditable],[data-currency-lens],svg'))continue;const m=n.data.match(/(?:[$€£¥]\s*\d[\d.,]*|\d[\d.,]*\s*(?:€|USD|EUR|GBP|JPY))/g);if(!m||!p.getClientRects().length)continue;const el=p.closest('a,button,[role="button"]')||p;const describe=q=>({tag:q.tagName,classes:(q.getAttribute('class')||'').slice(0,160),display:getComputedStyle(q).display,decoration:getComputedStyle(q).textDecorationLine,width:q.clientWidth,height:q.clientHeight});rows.push({prices:m,element:describe(el),parent:el.parentElement?describe(el.parentElement):null});}data.layout=detailedLayout();data.failures=[...failures.values()].slice(0,100);data.history=history;data.stats=stats;data.visualViewport=window.visualViewport?{width:visualViewport.width,height:visualViewport.height,offsetTop:visualViewport.offsetTop,offsetLeft:visualViewport.offsetLeft,scale:visualViewport.scale}:null;data.prices=rows;data.controls=[...document.querySelectorAll('button,a,label,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],[data-price]')].filter(q=>q.getClientRects().length).map(q=>({tag:q.tagName,classes:q.className?.toString().slice(0,120),text:(q instanceof HTMLInputElement?'':(q.textContent.match(/(?:[$€£¥]\s*\d[\d.,]*|\d[\d.,]*\s*(?:USD|EUR|GBP|JPY))/g)||[]).join(' ')).slice(0,80),before:getComputedStyle(q,'::before').content,after:getComputedStyle(q,'::after').content,price:q.getAttribute('data-price')})).filter(q=>/[€$£¥]|\d/.test([q.text,q.before,q.after,q.price].join(' '))).slice(0,150);}catch(e){data.scanError=String(e);}
  const t=JSON.stringify(data,null,2);
@@ -99,8 +99,8 @@ function scan(){
 
 // Screen-reader-only price text whose visual twin is aria-hidden (so scan() skips it): anchor the label on the twin. undefined = no twin, null = twin is struck through.
 function twinOf(n,str){
- const h=n.parentElement,r=h.getBoundingClientRect();
- if(r.width>2||r.height>2||!/^(absolute|fixed)$/.test(getComputedStyle(h).position))return;
+ const h=n.parentElement;
+ if(!/^(absolute|fixed)$/.test(getComputedStyle(h).position))return;
  const d=str.replace(/\D/g,'');
  // Only a direct sibling twin is labelled; a struck twin at any of 3 levels means "do not label".
  for(let q=h,i=0;q&&q!==document.body&&i<3;q=q.parentElement,i++)for(const s of q.parentElement?.children||[])
