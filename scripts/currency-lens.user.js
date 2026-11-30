@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Currency Lens – TWD
 // @namespace    https://github.com/jrmzchi
-// @version      2.2.8
+// @version      2.3.4
 // @description  外幣換算台幣，依原始網頁排版自然顯示
 // @match        http://*/*
 // @match        https://*/*
@@ -21,7 +21,7 @@
 
 const diagnostics={errors:[],state:'starting'};
 function report(){
- let data={version:'2.2.8',page:location.origin+location.pathname,browser:navigator.userAgent,viewport:[innerWidth,innerHeight],state:diagnostics.state,errors:diagnostics.errors};
+ let data={version:'2.3.4',page:location.origin+location.pathname,browser:navigator.userAgent,viewport:[innerWidth,innerHeight],state:diagnostics.state,errors:diagnostics.errors};
  try{Object.assign(data,{position:cfg.position||'auto',enabled:cfg.enabled,rateDate:cache?.updated,detected:entries.length,labels:inline.size});}catch(e){data.detailError=String(e);}
  try{const rows=[];const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())&&rows.length<100){const p=n.parentElement;if(!p||p.closest('script,style,noscript,textarea,input,[contenteditable],[data-currency-lens],svg'))continue;const m=n.data.match(/(?:[$€£¥]\s*\d[\d.,]*|\d[\d.,]*\s*(?:€|USD|EUR|GBP|JPY))/g);if(!m||!p.getClientRects().length)continue;const el=p.closest('a,button,[role="button"]')||p;const describe=q=>({tag:q.tagName,classes:(q.getAttribute('class')||'').slice(0,160),display:getComputedStyle(q).display,decoration:getComputedStyle(q).textDecorationLine,width:q.clientWidth,height:q.clientHeight});rows.push({prices:m,element:describe(el),parent:el.parentElement?describe(el.parentElement):null});}data.layout=detailedLayout();data.failures=[...failures.values()].slice(0,100);data.history=history;data.stats=stats;data.visualViewport=window.visualViewport?{width:visualViewport.width,height:visualViewport.height,offsetTop:visualViewport.offsetTop,offsetLeft:visualViewport.offsetLeft,scale:visualViewport.scale}:null;data.prices=rows;data.controls=[...document.querySelectorAll('button,a,label,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],[data-price]')].filter(q=>q.getClientRects().length).map(q=>({tag:q.tagName,classes:q.className?.toString().slice(0,120),text:(q instanceof HTMLInputElement?'':(q.textContent.match(/(?:[$€£¥]\s*\d[\d.,]*|\d[\d.,]*\s*(?:USD|EUR|GBP|JPY))/g)||[]).join(' ')).slice(0,80),before:getComputedStyle(q,'::before').content,after:getComputedStyle(q,'::after').content,price:q.getAttribute('data-price')})).filter(q=>/[€$£¥]|\d/.test([q.text,q.before,q.after,q.price].join(' '))).slice(0,150);}catch(e){data.scanError=String(e);}
  const t=JSON.stringify(data,null,2);
@@ -92,11 +92,32 @@ function scan(){
  let n,count=0;
  while(count++<1500&&(n=walker.nextNode())){
  re.lastIndex=0;let m;
- while((m=re.exec(n.data))){const c=currency(m[1]||m[4]);let v=number(m[2]||m[3]),endNode=n,endOffset=m.index+m[0].length;if(m[1]&&endOffset===n.length&&!/[.,]/.test(m[2])){const next=n.nextSibling||n.parentElement.nextSibling;const d=(next?.textContent||'').match(/^([.,]\d{1,2})(?!\d)/);if(d){const nn=next.nodeType===3?next:next.firstChild;if(nn?.nodeType===3){v=number(m[2]+d[1]);endNode=nn;endOffset=d[1].length;}}}if(c&&c!=='TWD'&&Number.isFinite(v)&&!struck(n.parentElement))entries.push({key:keyFor(n,m.index),n,start:m.index,end:endOffset,endNode,c,v});}
+ while((m=re.exec(n.data))){const c=currency(m[1]||m[4]);let v=number(m[2]||m[3]),endNode=n,endOffset=m.index+m[0].length;if(m[1]&&endOffset===n.length&&!/[.,]/.test(m[2])){const next=n.nextSibling||n.parentElement.nextSibling;const d=(next?.textContent||'').match(/^([.,]\d{1,2})(?!\d)/);if(d){const nn=next.nodeType===3?next:next.firstChild;if(nn?.nodeType===3){v=number(m[2]+d[1]);endNode=nn;endOffset=d[1].length;}}}if(c&&c!=='TWD'&&Number.isFinite(v)&&!struck(n.parentElement)){const tw=twinOf(n,m[0]);if(tw===null)continue;entries.push(tw?{key:keyFor(n,m.index),n,control:tw,anchor:true,c,v}:{key:keyFor(n,m.index),n,start:m.index,end:endOffset,endNode,c,v});}}
  }
  stats.scanMs+=performance.now()-began;if(n){requestAnimationFrame(()=>{if(walker)scan();});}else{walker=null;scanControls();dirty=false;schedule();}
 }
 
+// Screen-reader-only price text whose visual twin is aria-hidden (so scan() skips it): anchor the label on the twin. undefined = no twin, null = twin is struck through.
+function twinOf(n,str){
+ const h=n.parentElement;
+ if(!/^(absolute|fixed)$/.test(getComputedStyle(h).position))return;
+ const d=str.replace(/\D/g,'');
+ // Only a twin next to the sr-only node (itself a sibling, or inside a sibling such as .a-price) is labelled; a struck twin at any of 3 levels means "do not label".
+ for(let q=h,i=0;q&&q!==document.body&&i<3;q=q.parentElement,i++)for(const s of q.parentElement?.children||[]){
+ if(s===q)continue;
+ for(const a of s.getAttribute('aria-hidden')==='true'?[s]:i===0?s.querySelectorAll('[aria-hidden="true"]'):[])
+ if(a.textContent.replace(/\D/g,'')===d&&a.getClientRects().length){if(struck(a))return null;if(i===0)return a;}
+ }
+}
+function overTexts(t){
+ const b=t.firstElementChild.getBoundingClientRect();
+ let box=t.parentElement;while(box&&box!==document.body&&/^(inline|contents)/.test(getComputedStyle(box).display))box=box.parentElement;
+ const w=document.createTreeWalker(box||document.body,NodeFilter.SHOW_TEXT);let n,c=0;
+ while((n=w.nextNode())&&c++<400){if(!n.data.trim()||n.parentElement.closest('[data-currency-lens]'))continue;const q=document.createRange();q.selectNodeContents(n);for(const f of q.getClientRects())if(overlap(b,f))return true;}
+ return false;
+}
+// A hung label must stay inside the price's own block, or it lands on a neighbouring column.
+function inBox(el,g){let q=g;while(q&&q!==document.body&&/^(inline|contents)/.test(getComputedStyle(q).display))q=q.parentElement;const o=q.getBoundingClientRect(),r=el.getBoundingClientRect();return r.left>=o.left-1&&r.right<=o.right+1;}
 function scanControls(){
  for(const el of document.querySelectorAll('button,a,label,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],[data-price]')){
  if(!visible(el)||!el.getClientRects().length||el.closest('[data-currency-lens],[contenteditable]')||struck(el))continue;
@@ -110,7 +131,7 @@ function scanControls(){
  }
  }
 }
-function visible(el){for(let q=el;q&&q!==document.documentElement;q=q.parentElement){const st=getComputedStyle(q);if(q.hidden||q.getAttribute('aria-hidden')==='true'||st.display==='none'||st.visibility==='hidden'||st.visibility==='collapse'||Number(st.opacity)===0||st.contentVisibility==='hidden')return false;}return true;}
+function visible(el,aria=true){for(let q=el;q&&q!==document.documentElement;q=q.parentElement){const st=getComputedStyle(q);if(q.hidden||(aria&&q.getAttribute('aria-hidden')==='true')||st.display==='none'||st.visibility==='hidden'||st.visibility==='collapse'||Number(st.opacity)===0||st.contentVisibility==='hidden')return false;}return true;}
 function rect(e){try{if(e.control)return e.control.getBoundingClientRect();if(!e.n.isConnected)return null;const r=document.createRange();r.setStart(e.n,e.start);r.setEnd(e.endNode||e.n,e.end);return r.getBoundingClientRect();}catch{return null;}}
 function formatTWD(v){return v.toLocaleString('en-US',{maximumFractionDigits:v>=1?0:v===0?0:Math.min(12,Math.max(2,Math.ceil(-Math.log10(v))+2))});}
 function value(e){const rate=cache?.rates?.[e.c];return rate>0?'≈ '+(cfg.mode==='minimal'?'':'NT$')+formatTWD(e.v/rate*(1+(cfg.fee||0)/100)):null;}
@@ -152,14 +173,14 @@ function render(){
  for(const k of failures.keys())if(!keys.has(k))failures.delete(k);
  for(const e of entries){
  const v=value(e),p=e.control||e.n.parentElement,r=rect(e);
- if(!v||!p||!r||!visible(p)||r.width<=0||r.height<=0){inline.get(e.key)?.remove();inline.delete(e.key);continue;}
- let t=inline.get(e.key);if(t?.isConnected){t._lensEntry=e;if(t.firstElementChild.textContent!==v)t.firstElementChild.textContent=v;continue;}
+ if(!v||!p||!r||!visible(p,!e.anchor)||r.width<=0||r.height<=0){inline.get(e.key)?.remove();inline.delete(e.key);continue;}
+ let t=inline.get(e.key);if(t?.isConnected){t._lensEntry=e;if(t.firstElementChild.textContent!==v){if(t._hung){removeLabel(t);inline.delete(e.key);t=null;}else t.firstElementChild.textContent=v;}if(t)continue;}
  if(failures.has(e.key))continue;
  const g=e.control||groupFor(e)||p, st=getComputedStyle(g), parent=g.parentElement;if(!parent)continue;
  const dark=darkBackground(g),fs=Math.max(11,Math.min(14,parseFloat(getComputedStyle(p).fontSize)*.65));
  t=document.createElement('span');t.dataset.currencyLens='1';t._lensEntry=e;
  const b=document.createElement('span');b.textContent=v;b.style.cssText='display:inline-block!important;font:500 '+fs+'px/1.3 system-ui,-apple-system,sans-serif!important;color:'+(dark?'#e9ecef':'#343a40')+'!important;background:'+(dark?'#30343b':'#f1f3f5')+'!important;border-radius:4px!important;padding:2px 6px!important;white-space:nowrap!important;text-decoration:none!important;';t.append(b);
- const base='position:static!important;box-sizing:border-box!important;line-height:1.3!important;pointer-events:none!important;float:none!important;transform:none!important;';
+ const base='position:static!important;box-sizing:border-box!important;font-size:0!important;line-height:1.3!important;pointer-events:none!important;float:none!important;transform:none!important;';
  const bottom=()=>{t.remove();t.style.cssText=base+'display:block!important;margin:4px 0 0!important;text-align:'+st.textAlign+'!important;';
  // Never climb out of a pricing card or append to an entire interactive card.
  let anchor=g;
@@ -175,12 +196,25 @@ function render(){
  const pure=priceOnly(g), normal=!/flex|grid|contents/.test(st.display), sameNode=!e.control&&(e.endNode||e.n)===e.n;
  const last=sameNode&&e.end===e.n.length&&e.n===g.lastChild;
  if(pos!=='bottom'&&normal&&last&&(pure||g===p)){
+ const before=rect(e);
  t.style.cssText=base+'display:inline-block!important;vertical-align:middle!important;margin:0 0 0 6px!important;';
  if(pos==='left'&&pure){t.style.setProperty('margin','0 6px 0 0','important');g.prepend(t);mode='left';}else{g.append(t);mode='right';}
  const a=rect(e),z=b.getBoundingClientRect();if(!a||Math.abs((z.top+z.bottom-a.top-a.bottom)/2)>Math.max(a.height,z.height)/2||collision(t,e)){reason='side-wrap-or-collision';mode='bottom';}
+ else if(before&&Math.abs(a.left-before.left)>1){
+ // The label pushed a centered/right-aligned price: hang it beside the price with zero net width instead.
+ t.style.setProperty(mode==='left'?'margin-left':'margin-right',-(z.width+6)+'px','important');
+ const a2=rect(e);if(!a2||Math.abs(a2.left-before.left)>1||collision(t,e)||overTexts(t)||!inBox(b,g)){reason='side-shift';mode='bottom';}else t._hung=true;
+ }
  }else reason=pos==='bottom'?'manual':'unsafe-inline-anchor';
  if(mode==='bottom'&&!bottom()){failures.set(e.key,{price:e.v,currency:e.c,reason:'unsafe-container',source:pathOf(p)});continue;}
- const issue=collision(t,e);if(issue){t.remove();failures.set(e.key,{price:e.v,currency:e.c,reason:issue,source:pathOf(p)});continue;}
+ let issue=collision(t,e);
+ // Big line-height:1 prices: the text box sticks out of the line box, so the 4px margin lands inside it. Push the label clear instead of dropping it.
+ if(issue==='price-overlap'&&mode==='bottom'&&!e.control){const o=rect(e).bottom-t.firstElementChild.getBoundingClientRect().top;if(o>0&&o<=12){t.style.setProperty('margin-top',Math.ceil(o)+6+'px','important');issue=collision(t,e);}}
+ // A control too small to hold the label inside (e.g. a 72px button): put it beside the control.
+ // Only where a sibling label cannot re-flow surrounding text: a flex row, or the anchored (aria-hidden twin) case.
+ const pd=getComputedStyle(parent).display;
+ if(issue&&e.control&&!g.matches('input')&&t.parentElement===g&&(/flex/.test(pd)||e.anchor)&&!/grid/.test(pd)){t.remove();g.after(t);issue=collision(t,e);}
+ if(issue){t.remove();failures.set(e.key,{price:e.v,currency:e.c,reason:issue,source:pathOf(p)});continue;}
  t._lensLayout={price:e.v,currency:e.c,actualPosition:mode,fallbackReason:reason,renderMode:'normal-flow'};inline.set(e.key,t);
  }
  }finally{stats.renderMs+=performance.now()-began;}
