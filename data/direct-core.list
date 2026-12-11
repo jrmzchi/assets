@@ -1,0 +1,18 @@
+# Connectivity checks
+DOMAIN,captive.apple.com
+DOMAIN-SUFFIX,connectivitycheck.gstatic.com
+
+# Time synchronization
+DOMAIN-SUFFIX,pool.ntp.org
+DOMAIN,time.apple.com
+DOMAIN,time.google.com
+
+# Apple Safe Browsing
+DOMAIN-SUFFIX,safebrowsing.apple.com
+DOMAIN,token.safebrowsing.apple
+
+# DNS resolver endpoints
+DOMAIN-SUFFIX,cloudflare-gateway.com
+DOMAIN-SUFFIX,cloudflare-dns.com
+DOMAIN-SUFFIX,dns.google
+DOMAIN-SUFFIX,dns.quad9.net

@@ -1,0 +1,6 @@
+# Explicitly approved permanent exceptions.
+# These hosts bypass subsequent Surge block rules and connect directly.
+# Add exact hosts first. Use DOMAIN-SUFFIX only when necessary.
+#
+# Example:
+# DOMAIN,login.example.com
