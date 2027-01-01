@@ -19,3 +19,16 @@ DOMAIN,sticker-assets.dcard.tw
 
 # Government services
 DOMAIN,fido.moi.gov.tw
+
+# Large downloads and software updates
+DOMAIN-SUFFIX,cdn-apple.com
+DOMAIN-SUFFIX,download.microsoft.com
+DOMAIN-SUFFIX,steamcontent.com
+DOMAIN-SUFFIX,steamstatic.com
+DOMAIN-SUFFIX,swcdn.apple.com
+DOMAIN-SUFFIX,swdist.apple.com
+DOMAIN-SUFFIX,swscan.apple.com
+DOMAIN-SUFFIX,updates.cdn-apple.com
+
+# Apple services connecting by IP
+IP-CIDR,17.0.0.0/8
